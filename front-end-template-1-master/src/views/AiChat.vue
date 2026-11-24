@@ -164,6 +164,8 @@
           </button>
         </div>
         <div class="input-tips">
+          <span v-if="isLoading" class="send-status">正在等待回复…</span>
+          <span v-else-if="failedMessage" class="send-failed">发送失败，内容已恢复，可直接重试</span>
           <span>Shift + Enter 换行 | Enter 发送</span>
         </div>
       </div>
@@ -187,7 +189,12 @@ export default {
       wsConnected: false,
       editingId: null,
       editingTitle: '',
-      sidebarVisible: true
+      sidebarVisible: true,
+      // 发送时锁定会话，避免回答落到切换后的会话里
+      pendingConversationId: null,
+      hasConnectedBefore: false,
+      // 发送失败时保留原文，便于重试
+      failedMessage: ''
     }
   },
   
@@ -234,6 +241,11 @@ export default {
       
       this.conversations.unshift(newConversation);
       this.currentConversationId = newConversation.id;
+      this.failedMessage = '';
+      // 新对话不应继承上一段对话的服务端上下文
+      if (!this.isLoading) {
+        this.resetServerContext();
+      }
       this.saveConversations();
       
       // 聚焦到输入框
@@ -247,9 +259,21 @@ export default {
     // 切换对话
     switchConversation(id) {
       this.currentConversationId = id;
+      this.failedMessage = '';
+      // 切换对话时重置服务端上下文，避免不同话题互相污染
+      if (!this.isLoading) {
+        this.resetServerContext();
+      }
       this.$nextTick(() => {
         this.scrollToBottom();
       });
+    },
+    
+    // 通知服务端清空当前连接的历史上下文
+    resetServerContext() {
+      if (this.socket && this.wsConnected) {
+        this.socket.emit('clear_history');
+      }
     },
     
     // 删除对话
@@ -318,16 +342,38 @@ export default {
       
       this.socket.on('connect', () => {
         console.log('Socket.IO连接已建立');
+        const isReconnect = this.hasConnectedBefore;
+        this.hasConnectedBefore = true;
         this.wsConnected = true;
+        if (isReconnect) {
+          // 重连后服务端会话（按 sid 保存）已重置，主动清空上下文并提示
+          this.resetServerContext();
+          if (this.$message) {
+            this.$message.info('连接已恢复，服务端对话上下文已重置');
+          }
+        }
       });
       
       this.socket.on('response', (data) => {
         if (data.type === 'response') {
           this.isLoading = false;
-          this.addMessage('assistant', data.content);
+          this.failedMessage = '';
+          // 回答写入"发起提问的那个会话"，而不是当前选中的会话
+          this.appendMessageTo(
+            this.pendingConversationId || this.currentConversationId,
+            'assistant',
+            data.content
+          );
+          this.pendingConversationId = null;
         } else if (data.type === 'error') {
           this.isLoading = false;
-          this.$message?.error(data.message || '发生错误，请重试');
+          this.pendingConversationId = null;
+          if (this.failedMessage) {
+            this.inputMessage = this.failedMessage;
+          }
+          this.$message?.error(data.message || '发送失败，请重试');
+        } else if (data.type === 'info') {
+          if (this.$message) this.$message.info(data.message || '');
         }
       });
       
@@ -348,22 +394,31 @@ export default {
         return;
       }
       
-      // 添加用户消息
-      this.addMessage('user', this.inputMessage);
+      // 添加用户消息，并锁定本次提问所属的会话
+      const content = this.inputMessage;
+      this.failedMessage = content;
+      this.pendingConversationId = this.currentConversationId;
+      this.addMessage('user', content);
       
       // 发送到服务器
       this.socket.emit('message', JSON.stringify({
         type: 'message',
-        content: this.inputMessage
+        content: content
       }));
       
       this.inputMessage = '';
       this.isLoading = true;
     },
     
-    // 添加消息
+    // 添加消息到当前会话
     addMessage(role, content) {
-      if (!this.currentConversation) return;
+      this.appendMessageTo(this.currentConversationId, role, content);
+    },
+    
+    // 添加消息到指定会话（回答可能晚于用户切换会话返回）
+    appendMessageTo(convId, role, content) {
+      const conv = this.conversations.find(c => c.id === convId) || this.currentConversation;
+      if (!conv) return;
       
       const message = {
         role,
@@ -371,12 +426,12 @@ export default {
         time: this.getCurrentTime()
       };
       
-      this.currentConversation.messages.push(message);
-      this.currentConversation.updatedAt = new Date().toISOString();
+      conv.messages.push(message);
+      conv.updatedAt = new Date().toISOString();
       
       // 自动生成对话标题（第一条用户消息）
-      if (role === 'user' && this.currentConversation.messages.length === 1) {
-        this.currentConversation.title = content.substring(0, 30) + (content.length > 30 ? '...' : '');
+      if (role === 'user' && conv.messages.length === 1) {
+        conv.title = content.substring(0, 30) + (content.length > 30 ? '...' : '');
       }
       
       this.saveConversations();

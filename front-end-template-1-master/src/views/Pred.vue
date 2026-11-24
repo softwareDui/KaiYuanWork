@@ -148,6 +148,9 @@
           </dv-decoration-11>
         </div>
         <dv-border-box-9 class="section-box">
+          <div class="prediction-note">
+            说明：分类得分来自在“采集病种标签”上训练的 BERT 模型，标签并非临床确诊，得分不代表患病概率，仅用于演示分类能力。
+          </div>
           <div class="prediction-cards">
             <div v-if="parsedPredictions.length === 0" class="empty-text">
               暂无预测结果，请先在左侧输入症状并提交。
@@ -161,10 +164,10 @@
               <div class="prediction-card-header">
                 <span class="prediction-disease">{{ item.disease || '未知疾病' }}</span>
                 <span v-if="item.confidence !== null" class="prediction-confidence">
-                  置信度 {{ (item.confidence * 100).toFixed(1) }}%
+                  分类得分 {{ (item.confidence * 100).toFixed(1) }}%
                 </span>
                 <span v-else class="prediction-confidence prediction-confidence--unknown">
-                  置信度待提供
+                  分类得分待提供
                 </span>
               </div>
               <div class="prediction-card-body">
@@ -186,6 +189,9 @@
           </dv-decoration-11>
         </div>
         <dv-border-box-9 class="section-box">
+          <div class="similar-note">
+            相似度为病例文本向量检索的相似程度，与上方“分类得分”不是同一指标。
+          </div>
           <div class="similar-list">
             <div v-if="displaySimilarCases.length === 0" class="empty-text">
               暂无相似病例，将在获取到预测结果后自动推荐。
@@ -232,12 +238,22 @@
                 <span>{{ selectedCase.visitTime }}</span>
               </div>
               <div class="case-row">
+                <span class="case-label">医院 / 科室：</span>
+                <span>{{ selectedCase.docHospital || '—' }} / {{ selectedCase.department || '—' }}</span>
+              </div>
+              <div class="case-row">
                 <span class="case-label">主要症状：</span>
                 <span>{{ selectedCase.symptoms }}</span>
               </div>
               <div class="case-row">
-                <span class="case-label">诊疗方案：</span>
-                <span>{{ selectedCase.treatment }}</span>
+                <span class="case-label">原文链接：</span>
+                <a
+                  v-if="selectedCase.detailUrl"
+                  :href="selectedCase.detailUrl"
+                  target="_blank"
+                  rel="noopener"
+                >查看原文</a>
+                <span v-else>—</span>
               </div>
             </div>
           </div>
@@ -713,6 +729,17 @@ button {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.prediction-note,
+.similar-note {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #8898c2;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-left: 2px solid rgba(38, 255, 253, 0.35);
+  background: rgba(38, 255, 253, 0.04);
 }
 
 .prediction-card {

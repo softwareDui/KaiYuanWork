@@ -2,6 +2,7 @@ import logging
 import requests
 from lxml import etree
 import csv
+import json
 import os
 import pandas as pd
 import re
@@ -698,8 +699,21 @@ class spider(object):
                 return 0  # 不是第一次，不使用模拟数据
         # 移除finally块中的浏览器关闭逻辑，让浏览器在整个爬虫任务期间保持打开状态
             
+    def _log_failure(self, disease_type, reason):
+        """记录抓取失败原因，便于数据源状态解释本批次结果。"""
+        try:
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'failure_log.jsonl')
+            with open(path, 'a', encoding='utf-8') as f:
+                f.write(json.dumps({
+                    'time': time.strftime('%Y-%m-%d %H:%M:%S'),
+                    'disease': disease_type,
+                    'reason': str(reason)[:500],
+                }, ensure_ascii=False) + '\n')
+        except Exception as e:
+            logger.warning(f"写入失败日志时出错: {e}")
+
     def generate_mock_data(self, disease_type):
-        """生成模拟医疗数据，用于演示"""
+        """生成模拟医疗数据，仅写入 mock_preview.csv 供演示，不进入正式导入链路。"""
         # 根据不同疾病类型生成相应的症状描述
         disease_symptoms = {
             '感冒': ['发热、咳嗽、流鼻涕', '喉咙疼痛，咳嗽有痰', '全身乏力，打喷嚏', '鼻塞，头痛，轻度发热', '咳嗽持续，可能伴有咽痛'],
@@ -743,11 +757,12 @@ class spider(object):
             mock_data.append(data)
         
         for data in mock_data:
-            self.save_to_csv(data)
-        print(f"成功生成{len(mock_data)}条{disease_type}的模拟数据")
+            self.save_to_csv(data, 'mock_preview.csv')
+        self._log_failure(disease_type, '页面结构未匹配或抓取失败，已生成模拟数据到 mock_preview.csv（不进入正式导入）')
+        print(f"成功生成{len(mock_data)}条{disease_type}的模拟数据（仅演示，不导入正式数据）")
 
-    def save_to_csv(self,resultData):
-        with open('temp2.csv', 'a', newline='', encoding='utf-8') as f:
+    def save_to_csv(self, resultData, filename='temp2.csv'):
+        with open(filename, 'a', newline='', encoding='utf-8') as f:
             writer = csv.writer(f)
             writer.writerow(resultData)
 

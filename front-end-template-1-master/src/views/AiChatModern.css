@@ -520,6 +520,16 @@
   font-size: 12px;
 }
 
+.input-tips .send-status {
+  color: #52a2e4;
+  margin-right: 8px;
+}
+
+.input-tips .send-failed {
+  color: #ff9f43;
+  margin-right: 8px;
+}
+
 /* 滚动条样式 */
 .conversations-list::-webkit-scrollbar,
 .chat-content::-webkit-scrollbar,

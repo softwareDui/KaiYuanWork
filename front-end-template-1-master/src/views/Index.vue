@@ -201,7 +201,7 @@
                 <dv-border-box-12
                   ><div style="padding: 6px 8px 0 8px; height: 100%">
                     <div class="title" style="margin-top: 0">
-                      各年龄段患病占比
+                      各年龄段记录构成比
                     </div>
 
                     <div
@@ -212,12 +212,13 @@
                 <dv-border-box-8
                   ><div style="padding: 8px 8px 10px 8px; height: 100%">
                     <div class="title" style="margin-top: 2px">
-                      疾病类型分布
+                      病种构成
                     </div>
-                    <dv-capsule-chart
-                      :config="config1"
-                      style="width: 95%; height: 180px"
-                    /></div
+                    <div
+                      ref="diseaseRadar"
+                      class="disease-radar"
+                      style="width: 100%; height: 240px"
+                    ></div></div
                 ></dv-border-box-8>
 
                 <!-- 病例列表整体上移，保证完全落在外框之内 -->
@@ -282,13 +283,13 @@
                         <dv-decoration-11
                           style="height: 60px; text-align: center"
                           ><div style="flex: 1">
-                            最多疾病类型:{{ centerData.maxType }}
+                            收录病例最多病种:{{ centerData.maxType }}
                           </div></dv-decoration-11
                         >
                         <dv-decoration-11
                           style="height: 60px; text-align: center"
                           ><div style="flex: 1">
-                            求诊最多科室:{{ centerData.maxDep }}
+                            收录病例最多科室:{{ centerData.maxDep }}
                           </div></dv-decoration-11
                         >
                       </div>
@@ -308,7 +309,7 @@
                         <dv-decoration-11
                           style="height: 60px; text-align: center"
                           ><div style="flex: 1">
-                            热门医院:{{ centerData.maxHos }}
+                            收录病例最多医院:{{ centerData.maxHos }}
                           </div></dv-decoration-11
                         >
                       </div>
@@ -322,11 +323,11 @@
                     "
                   >
                     <div class="title" style="margin-top: 0">
-                      男女性别患病对比
+                      男女性别记录构成比
                     </div>
                     <div class="content">
                       <dv-active-ring-chart
-                        :config="config3"
+                        :config="config2"
                         style="width: 150px; height: 100px"
                       />
                       <dv-water-level-pond
@@ -344,7 +345,7 @@
                   <dv-border-box-9 :color="['#568aea']">
                     <div style="padding: 10px; height: 100%">
                       <div class="title" style="margin-top: 5px">
-                        医院科室环形图
+                        科室记录构成比
                       </div>
                       <div
                         id="secondMian"
@@ -354,7 +355,7 @@
                   <dv-border-box-1
                     ><div style="padding: 8px; height: 100%">
                       <div class="title" style="margin-top: 5px">
-                        疾病关键词云图
+                        病种频次云图
                       </div>
                       <div
                         ref="thirdMain"
@@ -368,10 +369,7 @@
                 <dv-border-box-13>
                   <div style="padding: 7px">
                     <div class="title" style="margin-top: 5px">
-                      患病身高体重平均数图
-                      <div class="height-weight-note">
-                        注：仅统计身高和体重信息齐全的病例
-                      </div>
+                      各病种平均身高 / 体重
                     </div>
                     <div
                       ref="lastMain"
@@ -419,6 +417,8 @@ export default {
       wordData: "",
       circleData: "",
       lastData: {},
+      // 后端统一口径返回的统计结果
+      overview: null,
       // 疾病类型分布：完整数据及滚动窗口控制
       fullDiseaseStats: [],
       diseaseScrollIndex: 0,
@@ -443,7 +443,6 @@ export default {
       timeOptions: [],
       isFullscreen: false,
       openDropdown: null,
-      config1: {},
       config2: {
         lineWidth: 20,
         radius: "50%",
@@ -483,32 +482,75 @@ export default {
       if (n < 60) return "50-60";
       return "60+";
     },
-    // 应用筛选并重算前端各图表数据
+    // 应用筛选：把条件交给后端统一口径计算，前端不再自行聚合
     applyFilters() {
-      if (!this.allCasesData || !this.allCasesData.length) return;
-      const { age, gender, disease, time } = this.filters;
-      const filtered = this.allCasesData.filter((row) => {
-        const rowAgeBucket = this.getAgeBucket(row[3]);
-        const rowGender = row[2];
-        const rowDisease = row[1];
-        const rowTime = row[4];
+      this.fetchHomeData();
+    },
+    // 组装筛选参数（与大屏下拉一一对应）
+    buildQueryParams() {
+      const params = {};
+      if (this.filters.age.length) params.ageBand = this.filters.age.join(",");
+      if (this.filters.gender.length) params.gender = this.filters.gender.join(",");
+      if (this.filters.disease.length) params.disease = this.filters.disease.join(",");
+      if (this.filters.time.length) params.time = this.filters.time.join(",");
+      return params;
+    },
+    // 用后端 overview 填充页面（单一事实来源，口径与报告一致）
+    applyOverview(overview, casesList) {
+      this.overview = overview;
+      this.casesData = casesList || [];
+      const kpi = overview.kpi || {};
 
-        if (age.length && !age.includes(rowAgeBucket)) return false;
-        if (gender.length && !gender.includes(rowGender)) return false;
-        if (disease.length && !disease.includes(rowDisease)) return false;
-        if (time.length && !time.includes(rowTime)) return false;
-        return true;
-      });
+      this.centerData.maxNum = overview.total;
+      this.centerData.maxType = kpi.maxType || "";
+      this.centerData.maxDep = kpi.maxDepartment || "";
+      this.centerData.maxHos = kpi.maxHospital || "";
+      this.centerData.maxAge = kpi.maxAge === null || kpi.maxAge === undefined ? "" : kpi.maxAge;
+      this.centerData.minAge = kpi.minAge === null || kpi.minAge === undefined ? "" : kpi.minAge;
 
-      this.casesData = filtered;
-      this.rebuildStatsFromCases(filtered);
+      // 年龄构成：分母为年龄有效记录数
+      this.pieData = (overview.age.bins || []).map((i) => ({
+        name: i.name,
+        value: i.value,
+      }));
 
-      // 立即刷新一次图表（后续还有定时动画）
-      this.setPieData();
-      this.setConfig1();
-      this.setCircleData();
-      this.setWordData();
-      this.setLastData();
+      // 病种构成：分母为筛选病例数
+      this.fullDiseaseStats = (overview.disease.items || []).map((i) => ({
+        name: i.name,
+        value: i.value,
+      }));
+      this.diseaseScrollIndex = 0;
+      this.$nextTick(() => this.setDiseaseRadar());
+
+      // 男、女各自绑定自己的数据，不再共用同一份
+      this.config2 = {
+        ...this.config2,
+        data: (overview.gender.items && overview.gender.items.male) || [],
+      };
+      this.config3 = {
+        ...this.config3,
+        data: (overview.gender.items && overview.gender.items.female) || [],
+      };
+      this.config4 = { ...this.config4, data: overview.gender.ratio || [] };
+
+      // 科室构成
+      this.circleData = (overview.department.items || []).map((i) => ({
+        name: i.name,
+        value: i.value,
+      }));
+
+      // 病种频次云图：数据就是病种计数，名称与数据保持一致
+      this.wordData = this.fullDiseaseStats;
+
+      // 身高 / 体重：后端已按各自有效记录数求均值，这里直接使用
+      const body = overview.body.items || [];
+      this.lastData = {
+        xData: body.map((i) => i.name),
+        y1Data: body.map((i) => i.height),
+        y2Data: body.map((i) => i.weight),
+        heightValid: body.map((i) => i.heightValid),
+        weightValid: body.map((i) => i.weightValid),
+      };
     },
     // 从病例列表重建统计数据（不动后端）
     rebuildStatsFromCases(casesList) {
@@ -945,6 +987,25 @@ export default {
           tooltip: {
             trigger: "axis",
             backgroundColor: "rgba(255,255,255,0.1)",
+            formatter: (params) => {
+              const list = params || [];
+              if (!list.length) return "";
+              const idx = list[0].dataIndex;
+              const hv = (this.lastData.heightValid || [])[idx];
+              const wv = (this.lastData.weightValid || [])[idx];
+              const lines = list.map((p) => {
+                const val =
+                  p.value === null || p.value === undefined
+                    ? "无有效记录"
+                    : p.value;
+                return `${p.marker}${p.seriesName}：${val}`;
+              });
+              return (
+                `${list[0].name}<br/>` +
+                lines.join("<br/>") +
+                `<br/>有效记录：身高 ${hv === undefined ? "-" : hv} 条 / 体重 ${wv === undefined ? "-" : wv} 条`
+              );
+            },
             axisPointer: {
               type: "shadow",
               label: {
@@ -1063,56 +1124,219 @@ export default {
         option && myChart.setOption(option);
       });
     },
-    setConfig1() {
-      // 使用滚动窗口控制柱子数量，避免超出框外
-      const full = this.fullDiseaseStats || [];
-      const total = full.length;
-      if (!total) {
-        this.config1 = { data: [], showValue: true };
+    // 病种构成雷达图：七个病种的记录数对比
+    setDiseaseRadar(retry = 0) {
+      const dom = this.$refs.diseaseRadar;
+      // 首次渲染时内容可能仍在 transition 中，DOM 未插入或尺寸为 0，需要重试
+      if (!dom || !dom.clientWidth || !dom.clientHeight) {
+        if (retry < 10) {
+          setTimeout(() => this.setDiseaseRadar(retry + 1), 250);
+        }
+        return;
+      }
+      const items = this.fullDiseaseStats || [];
+      if (!items.length) {
+        if (this.diseaseRadarChart) {
+          this.diseaseRadarChart.dispose();
+          this.diseaseRadarChart = null;
+        }
         return;
       }
 
-      const windowSize = Math.min(this.diseaseWindowSize, total);
-      const start = this.diseaseScrollIndex % total;
-      const windowData = [];
-      for (let i = 0; i < windowSize; i++) {
-        const idx = (start + i) % total;
-        windowData.push(full[idx]);
+      if (this.diseaseRadarChart) {
+        this.diseaseRadarChart.dispose();
       }
-      this.diseaseScrollIndex = (start + 1) % total;
+      let chart = null;
+      try {
+        chart = this.$echarts.init(dom);
+      } catch (e) {
+        if (retry < 10) {
+          setTimeout(() => this.setDiseaseRadar(retry + 1), 250);
+        }
+        return;
+      }
+      this.diseaseRadarChart = chart;
 
-      this.config1 = {
-        data: windowData,
-        showValue: true,
-      };
-    },
-    // 从后端拉取最新数据（不改后端）
-    async fetchHomeData() {
-      const res = await this.$http.get("/getHomeData");
-      const data = res.data;
-      // 原始病例列表
-      this.allCasesData = data.casesData || [];
-      this.casesData = this.allCasesData;
+      const maxValue = Math.max(...items.map((i) => i.value), 1);
+      const total =
+        this.overview && this.overview.disease
+          ? this.overview.disease.total
+          : items.reduce((sum, i) => sum + i.value, 0);
 
-      // 为筛选下拉准备疾病与时间选项
-      const diseaseSet = new Set();
-      const timeSet = new Set();
-      this.allCasesData.forEach((row) => {
-        if (row[1]) diseaseSet.add(row[1]);
-        if (row[4]) timeSet.add(row[4]);
+      const indicator = items.map((i) => ({
+        name: i.name,
+        max: Math.ceil(maxValue * 1.15),
+      }));
+      const values = items.map((i) => i.value);
+
+      // 每个病种一个独立颜色
+      const palette = [
+        "#26fffd",
+        "#5b8ff9",
+        "#f6bd16",
+        "#ff6b81",
+        "#a78bfa",
+        "#36cfc9",
+        "#ff9f43",
+      ];
+      const nameIndex = {};
+      items.forEach((it, i) => {
+        nameIndex[it.name] = i;
       });
-      this.diseaseOptions = Array.from(diseaseSet);
-      this.timeOptions = Array.from(timeSet);
 
-      // 基于病例列表前端重算统计，支持筛选/联动
-      this.rebuildStatsFromCases(this.allCasesData);
+      // 病种标签各自配色
+      const labelRich = {};
+      items.forEach((it, i) => {
+        labelRich[`d${i}`] = {
+          color: palette[i % palette.length],
+          fontSize: 10,
+        };
+      });
+
+      // 用 custom 系列在雷达顶点绘制独立彩色圆点：
+      // 坐标按 ECharts 雷达几何（起始角 π/2、逆时针等分、半径 78%）计算，
+      // 因此点严格落在轴上，且不产生任何圆心连线或中心点。
+      const axisMax = Math.ceil(maxValue * 1.15);
+      const dotSeries = {
+        type: "custom",
+        name: "病种",
+        z: 5,
+        coordinateSystem: "none",
+        data: items.map((it) => ({
+          name: it.name,
+          value: [it.value],
+        })),
+        renderItem: (params, api) => {
+          const w = api.getWidth();
+          const h = api.getHeight();
+          const radius = 0.78 * Math.min(w, h) / 2;
+          const angle =
+            Math.PI / 2 + (params.dataIndex * 2 * Math.PI) / items.length;
+          const ratio = items[params.dataIndex].value / axisMax;
+          const x = w / 2 + Math.cos(angle) * radius * ratio;
+          const y = h / 2 - Math.sin(angle) * radius * ratio;
+          const color = palette[params.dataIndex % palette.length];
+          return {
+            type: "circle",
+            shape: { cx: x, cy: y, r: 4 },
+            style: {
+              fill: color,
+              shadowBlur: 8,
+              shadowColor: color,
+            },
+          };
+        },
+      };
+
+      const option = {
+        tooltip: {
+          trigger: "item",
+          backgroundColor: "rgba(10, 30, 60, 0.92)",
+          borderColor: "rgba(38, 255, 253, 0.4)",
+          textStyle: { color: "#d8e6f5", fontSize: 12 },
+          formatter: (params) => {
+            const item = items[nameIndex[params.name || params.seriesName]];
+            if (!item) return "";
+            const share = total
+              ? ((item.value / total) * 100).toFixed(1)
+              : "0.0";
+            return (
+              `<b>${item.name}</b><br/>` +
+              `记录数：${item.value} 条<br/>` +
+              `占比：${share}%`
+            );
+          },
+        },
+        radar: {
+          center: ["50%", "50%"],
+          radius: "78%",
+          indicator,
+          axisName: {
+            formatter: (name) => {
+              const idx = nameIndex[name];
+              const short = name.length > 4 ? name.slice(0, 4) + "…" : name;
+              return `{d${idx}|${short}}`;
+            },
+            rich: labelRich,
+            color: "#9fc5e8",
+            fontSize: 10,
+          },
+          splitLine: {
+            // 保留辅助虚线网格，便于读取数值；不画放射轴线与中心点
+            show: true,
+            lineStyle: {
+              color: "rgba(90, 140, 200, 0.28)",
+              type: "dashed",
+              width: 1,
+            },
+          },
+          splitArea: {
+            show: false,
+          },
+          axisLine: {
+            show: false,
+          },
+        },
+        series: [
+          {
+            // 虚线轮廓只表达整体形状，不响应鼠标，避免提示"全部数据"
+            type: "radar",
+            name: "总览",
+            silent: true,
+            symbol: "none",
+            lineStyle: {
+              color: "rgba(38, 255, 253, 0.55)",
+              width: 1.5,
+              type: "dashed",
+            },
+            areaStyle: { color: "rgba(38, 255, 253, 0.07)" },
+            data: [{ value: values, name: "总览" }],
+          },
+          dotSeries,
+        ],
+      };
+      chart.setOption(option);
+    },
+    handleWindowResize() {
+      if (this.diseaseRadarChart) {
+        this.diseaseRadarChart.resize();
+      }
+      const pie = this.$echarts.getInstanceByDom(this.$refs.firstMain);
+      if (pie) {
+        pie.resize();
+      }
+    },
+    // 从后端拉取数据（带当前筛选条件，自动刷新时保留筛选）
+    async fetchHomeData() {
+      try {
+        const res = await this.$http.get("/getHomeData", {
+          params: this.buildQueryParams(),
+        });
+        const data = res.data;
+
+        // 疾病/时间下拉选项只取一次全量，避免筛选后选项收缩
+        if (!this.diseaseOptions.length || !this.timeOptions.length) {
+          const base = await this.$http.get("/getHomeData");
+          const rows = (base.data && base.data.casesData) || [];
+          this.diseaseOptions = Array.from(
+            new Set(rows.map((r) => r[1]).filter(Boolean))
+          );
+          this.timeOptions = Array.from(
+            new Set(rows.map((r) => r[4]).filter(Boolean))
+          );
+        }
+
+        this.applyOverview(data.overview, data.casesData);
+      } catch (e) {
+        console.error("获取大屏数据失败：", e);
+      }
     },
   },
   async created() {
+    this.diseaseRadarChart = null;
     $(document).ready(async () => {
       setInterval(() => {
         this.setPieData();
-        this.setConfig1();
         this.setWordData();
       }, 1000);
       setInterval(() => {
@@ -1129,6 +1353,14 @@ export default {
   },
   async mounted() {
     await this.fetchHomeData();
+    window.addEventListener("resize", this.handleWindowResize);
+  },
+  beforeDestroy() {
+    window.removeEventListener("resize", this.handleWindowResize);
+    if (this.diseaseRadarChart) {
+      this.diseaseRadarChart.dispose();
+      this.diseaseRadarChart = null;
+    }
   },
   components: {
     LeftTop,
@@ -1401,12 +1633,6 @@ export default {
   flex-direction: column;
   align-items: center;
   font-weight: bold;
-}
-
-.height-weight-note {
-  margin-top: 4px;
-  font-size: 12px;
-  color: #8898c2;
 }
 
 .content {

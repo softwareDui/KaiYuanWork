@@ -17,6 +17,24 @@
                 <div class="stat-value">{{ statistics.activeSources }}</div>
                 <div class="stat-desc">最近 24 小时内有更新的数据源数量</div>
               </div>
+              <div class="stat-card">
+                <div class="stat-label">疑似重复</div>
+                <div class="stat-value">{{ quality ? quality.duplicate.groups : "-" }}</div>
+                <div class="stat-desc">按内容指纹分组，删除前需人工核查</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">年份未知</div>
+                <div class="stat-value">{{ quality ? quality.yearUnknown : "-" }}</div>
+                <div class="stat-desc">仅有月日，无法参与日期范围筛选</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-label">模拟数据</div>
+                <div class="stat-value">{{ quality ? quality.mock : "-" }}</div>
+                <div class="stat-desc">演示数据，不计入正式统计</div>
+              </div>
+            </div>
+            <div class="quality-note" v-if="quality && qualitySummaryText">
+              字段缺失：{{ qualitySummaryText }}
             </div>
           </div>
         </dv-border-box-10>
@@ -368,6 +386,9 @@ export default {
         activeSources: 0,
       },
 
+      // 7) 数据质量快照
+      quality: null,
+
       // 手动爬取中的数据源 code 集合，用于前端显示“运行中”状态
       runningSourceCodes: [],
     };
@@ -390,6 +411,13 @@ export default {
     scrollData() {
       return this.config.data || [];
     },
+    qualitySummaryText() {
+      if (!this.quality || !this.quality.fields) return "";
+      return this.quality.fields
+        .filter((f) => f.missing > 0)
+        .map((f) => `${f.label} ${f.missing} 条（${f.missingPct}%）`)
+        .join("；");
+    },
   },
   async created() {
     await this.delay(1500);
@@ -398,6 +426,7 @@ export default {
       this.fetchStatistics(),
       this.fetchDataSources(),
       this.fetchVersions(),
+      this.fetchQuality(),
     ]);
   },
   methods: {
@@ -441,6 +470,14 @@ export default {
       this.dataSources = res.data || [];
       this.currentPage = 1;
       this.pageInput = 1;
+    },
+    async fetchQuality() {
+      try {
+        const res = await this.$http.get("/stats/quality");
+        this.quality = (res && res.data) || null;
+      } catch (e) {
+        console.error("获取数据质量失败", e);
+      }
     },
     async fetchVersions() {
       const res = await this.$http.get("/data/versions");
@@ -618,23 +655,71 @@ export default {
     async handleFileChange(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
-      const formData = new FormData();
-      formData.append("file", file);
       try {
+        // 1) 预检：只分析不写库，先让用户确认预计新增/跳过/失败数
+        const preForm = new FormData();
+        preForm.append("file", file);
+        const pre = await this.$http.post("/data/import/precheck", preForm, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+        const s = (pre && pre.data && pre.data.summary) || {};
+        const dupCount =
+          (s.duplicateInFile || 0) + (s.duplicateInDb || 0);
+        const esc = (v) =>
+          String(v === null || v === undefined ? "" : v).replace(
+            /[&<>"]/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])
+          );
+        const problems = (pre.data && pre.data.problems) || [];
+        const shown = problems.slice(0, 8);
+        const problemHtml = shown.length
+          ? `<div style="margin-top:8px;text-align:left;font-size:12px;line-height:1.7;">` +
+            shown
+              .map(
+                (p) =>
+                  `第 ${p.row} 行：${esc((p.reasons || []).join("；"))}`
+              )
+              .join("<br/>") +
+            ((pre.data.problemTotal || 0) > shown.length
+              ? `<br/>……共 ${pre.data.problemTotal} 条问题`
+              : "") +
+            `</div>`
+          : "";
+        const msg =
+          `文件共 ${s.read || 0} 行：预计新增 ${s.wouldInsert || 0} 条，` +
+          `跳过重复 ${dupCount} 条，无效 ${s.invalid || 0} 条，` +
+          `年份未知 ${s.unknownYear || 0} 条。是否继续导入？` +
+          problemHtml;
+        await this.$confirm(msg, "导入预检", {
+          confirmButtonText: "确认导入",
+          cancelButtonText: "取消",
+          dangerouslyUseHTMLString: true,
+          type: s.invalid || dupCount ? "warning" : "info",
+        });
+
+        // 2) 正式导入
+        const formData = new FormData();
+        formData.append("file", file);
         const res = await this.$http.post("/data/import", formData, {
           headers: { "Content-Type": "multipart/form-data" },
         });
+        const d = (res && res.data) || {};
         if (this.$message) {
           this.$message.success(
-            `导入成功，本次新增 ${
-              (res.data && res.data.inserted) || 0
-            } 条记录`
+            `导入完成：读取 ${d.read || 0} 条，新增 ${d.inserted || 0} 条，` +
+              `跳过重复 ${d.skippedDuplicate || 0} 条，失败 ${d.failed || 0} 条`
           );
         }
         await this.fetchStatistics();
+        await this.fetchQuality();
         await this.getTableList();
         await this.fetchVersions();
       } catch (e) {
+        // 用户取消预检时不做任何提示
+        if (e === "cancel" || e === "close") {
+          if (this.$refs.importFile) this.$refs.importFile.value = "";
+          return;
+        }
         console.error("导入数据失败", e);
         if (this.$message) {
           const msg =
@@ -860,6 +945,16 @@ export default {
 .stat-desc {
   font-size: 11px;
   color: #6c819c;
+}
+
+.quality-note {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #8898c2;
+  padding: 6px 10px;
+  border-left: 2px solid rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.05);
 }
 
 .section-source {

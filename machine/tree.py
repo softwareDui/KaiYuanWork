@@ -317,10 +317,16 @@ class MedicalAI:
                 records.append({
                     'id': row.get('id', 0),
                     'disease': row['type'],
+                    'type': row['type'],
                     'gender': row.get('gender', '-'),
                     'age': row.get('age', '-'),
                     'visitTime': str(row.get('time', '-')),
-                    'symptoms': str(row['content'])[:60] + '...'  # 仅存储摘要
+                    'symptoms': str(row['content'])[:60] + '...',  # 仅存储摘要
+                    'content': str(row['content']),
+                    'docName': row.get('docName', ''),
+                    'docHospital': row.get('docHospital', ''),
+                    'department': row.get('department', ''),
+                    'detailUrl': row.get('detailUrl', ''),
                 })
 
         self.case_database = records

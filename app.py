@@ -1,11 +1,12 @@
 from flask import Flask, request, jsonify, send_file
 import os
 import sys
+import hashlib
 import requests
 import io
 import csv
 import json
-from datetime import datetime
+from datetime import datetime, date
 import re
 from collections import Counter
 
@@ -29,6 +30,7 @@ import pymysql
 import pandas as pd
 
 from utils.db_config import get_db_connection
+from utils import stats as stats_service
 
 from utils.getAllData import *
 from utils.getPublicData import *
@@ -437,40 +439,133 @@ _ensure_report_template_tables()
 def hello_world():  # put application's code here
     return 'Hello World!'
 
+def _split_param(value):
+    if not value:
+        return []
+    return [v for v in str(value).split(',') if v]
+
+
+def _request_filters():
+    """从请求中解析统一筛选条件（大屏、分组对比与质量看板共用）。"""
+    filters = {}
+    for key in ('gender', 'type', 'disease', 'department', 'docHospital', 'hospital',
+                'ageBand', 'time'):
+        values = _split_param(request.args.get(key))
+        if values:
+            filters[key] = values
+    for key in ('ageMin', 'ageMax'):
+        value = request.args.get(key)
+        if value not in (None, ''):
+            filters[key] = value
+    return filters
+
+
+def _legacy_row(case):
+    """把 stats 层的 dict 还原成大屏历来的数组顺序，兼容现有前端。"""
+    return [
+        case.get('id'), case.get('type'), case.get('gender'), case.get('age'),
+        case.get('time'), case.get('content'), case.get('docName'),
+        case.get('docHospital'), case.get('department'), case.get('detailUrl'),
+        case.get('height'), case.get('weight'), case.get('illDuration'),
+        case.get('allergy'),
+    ]
+
+
 @app.route('/getHomeData', methods=['GET', 'POST'])
 def getHomeData():
-    pieData = getPieData()
-    configOne,wordData = getConfigOne()
-    casesData = list(getAllCasesData())
-    maxNum,maxType,maxDep,maxHos,maxAge,minAge = getFoundData()
-    boyList,girlList,ratioData = getGenderData()
-    circleData=getCircleData()
-    xData,y1Data,y2Data = getBodyData()
+    """大屏总览。所有指标来自 utils.stats，避免与前端/报告口径分叉。"""
+    filters = _request_filters()
+    overview = stats_service.build_overview(filters)
+    cases = stats_service.fetch_cases(filters)
+
+    disease_items = overview['disease']['items']
+    body_items = overview['body']['items']
+
     return jsonify({
         'message': 'success',
         'code': 200,
         'data': {
-            'pieData': pieData,
-            'configOne': configOne,
-            'casesData': casesData,
-            'maxNum': maxNum,
-            'maxType': maxType,
-            'maxDep': maxDep,
-            'maxHos': maxHos,
-            'maxAge': maxAge,
-            'minAge': minAge,
-            'boyList': boyList,
-            'girlList': girlList,
-            'ratioData': ratioData,
-            'circleData': circleData,
-            'wordData': wordData,
+            # —— 新结构（推荐使用）——
+            'overview': overview,
+            # —— 兼容旧字段 ——
+            'pieData': overview['age']['bins'],
+            'configOne': disease_items[:6],
+            'wordData': disease_items,
+            'casesData': [_legacy_row(c) for c in cases],
+            'maxNum': overview['total'],
+            'maxType': overview['kpi']['maxType'],
+            'maxDep': overview['kpi']['maxDepartment'],
+            'maxHos': overview['kpi']['maxHospital'],
+            'maxAge': overview['kpi']['maxAge'],
+            'minAge': overview['kpi']['minAge'],
+            'boyList': overview['gender']['items']['male'],
+            'girlList': overview['gender']['items']['female'],
+            'ratioData': overview['gender']['ratio'],
+            'circleData': overview['department']['items'],
             'lastData': {
-                'xData': xData,
-                'y1Data': y1Data,
-                'y2Data': y2Data
-            }
+                'xData': [i['name'] for i in body_items],
+                'y1Data': [i['height'] for i in body_items],
+                'y2Data': [i['weight'] for i in body_items],
+            },
         }
     })
+
+
+@app.route('/stats/overview', methods=['GET', 'POST'])
+def stats_overview():
+    """统一口径的总览统计，供大屏与外部核对使用。"""
+    try:
+        data = stats_service.build_overview(_request_filters())
+        return jsonify({'message': 'success', 'code': 200, 'data': data})
+    except Exception as e:
+        print("总览统计接口异常：", e)
+        return jsonify({'message': 'error', 'code': 500, 'data': {'error': str(e)}}), 500
+
+
+@app.route('/stats/groupCompare', methods=['POST'])
+def stats_group_compare():
+    """两组病例在病种/科室/医院/性别维度上的对比。"""
+    try:
+        payload = request.get_json(silent=True) or {}
+        dimension = payload.get('dimension') or 'type'
+        limit = payload.get('limit')
+        group_a = payload.get('groupA') or {}
+        group_b = payload.get('groupB') or {}
+        data = stats_service.group_compare(group_a, group_b, dimension=dimension,
+                                           limit=int(limit) if limit else None)
+        return jsonify({'message': 'success', 'code': 200, 'data': data})
+    except Exception as e:
+        print("分组对比接口异常：", e)
+        return jsonify({'message': 'error', 'code': 500, 'data': {'error': str(e)}}), 500
+
+
+@app.route('/stats/groupCases', methods=['POST'])
+def stats_group_cases():
+    """分组对比的下钻明细：保留组别与类别条件。"""
+    try:
+        payload = request.get_json(silent=True) or {}
+        group = payload.get('group') or {}
+        dimension = payload.get('dimension') or 'type'
+        name = payload.get('name')
+        limit = int(payload.get('limit') or 200)
+        offset = int(payload.get('offset') or 0)
+        data = stats_service.group_cases(group, dimension=dimension, name=name,
+                                         limit=limit, offset=offset)
+        return jsonify({'message': 'success', 'code': 200, 'data': data})
+    except Exception as e:
+        print("分组明细接口异常：", e)
+        return jsonify({'message': 'error', 'code': 500, 'data': {'error': str(e)}}), 500
+
+
+@app.route('/stats/quality', methods=['GET'])
+def stats_quality():
+    """数据质量快照：缺失、疑似重复、未知年份、模拟标记。"""
+    try:
+        data = stats_service.quality_summary()
+        return jsonify({'message': 'success', 'code': 200, 'data': data})
+    except Exception as e:
+        print("数据质量接口异常：", e)
+        return jsonify({'message': 'error', 'code': 500, 'data': {'error': str(e)}}), 500
 
 @app.route('/submitModel', methods=['GET', 'POST'])
 def submitModel():
@@ -616,14 +711,29 @@ def list_data_sources():
                 return dt.strftime('%Y-%m-%d %H:%M:%S')
             return str(dt)
 
+        # 以库内真实数据为准，避免"注册了 14 个爬虫但 totalRecords 全是 0"的失真状态
+        cursor.execute(
+            "SELECT type, COUNT(*), MAX(crawled_at), MAX(published_at) "
+            "FROM cases WHERE is_mock = 0 GROUP BY type"
+        )
+        real_stats = {
+            row[0]: {'count': row[1], 'lastCrawled': row[2], 'lastPublished': row[3]}
+            for row in cursor.fetchall()
+        }
+        cursor.execute("SELECT type, COUNT(*) FROM cases WHERE is_mock = 1 GROUP BY type")
+        mock_stats = {row[0]: row[1] for row in cursor.fetchall()}
+
         data = []
         for r in rows:
-            last_time = r[9] or r[8]
+            disease = r[3]
+            stat = real_stats.get(disease) or {}
+            real_count = int(stat.get('count') or 0)
+            last_time = stat.get('lastCrawled') or stat.get('lastPublished') or r[9] or r[8]
             data.append({
                 'id': r[0],
                 'code': r[1],
                 'name': r[2],
-                'disease': r[3],
+                'disease': disease,
                 'type': r[4],
                 'desc': r[5],
                 'enabled': bool(r[6]),
@@ -631,7 +741,10 @@ def list_data_sources():
                 'statusLabel': status_label(r[7]),
                 'lastUpdate': fmt_time(last_time),
                 'lastDelta': r[10],
-                'totalRecords': r[11],
+                # 真实计数优先；注册表里的累计值作为参考
+                'totalRecords': real_count,
+                'registeredRecords': r[11],
+                'mockRecords': mock_stats.get(disease, 0),
             })
 
         return jsonify({'message': 'success', 'code': 200, 'data': data})
@@ -851,79 +964,203 @@ def download_import_template():
         return jsonify({'message': 'error', 'code': 500, 'data': {'error': str(e)}}), 500
 
 
+def _parse_full_date(value):
+    """解析完整日期，返回 (ISO 日期 或 None, 年份是否可核实)。"""
+    if not value:
+        return None, 0
+    s = str(value).strip()
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d"):
+        try:
+            d = datetime.strptime(s, fmt)
+            return d.date().isoformat(), 1
+        except Exception:
+            continue
+    return None, 0
+
+
+def _read_import_dataframe(file):
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext == '.csv':
+        df = pd.read_csv(file)
+    elif ext in ('.xls', '.xlsx'):
+        df = pd.read_excel(file, engine='openpyxl')
+    else:
+        raise ValueError('仅支持 CSV / Excel 文件导入')
+
+    cols = [str(c).strip() for c in df.columns]
+    if cols != TEMPLATE_COLUMNS:
+        raise ValueError('文件列结构与导入模板不一致，请先下载最新模板')
+    return df.where(pd.notnull(df), None)
+
+
+def _analyze_import(df):
+    """逐行校验、识别重复并给出预检结论（不写库）。"""
+    try:
+        existing_rows = stats_service.fetch_cases({'includeMock': True})
+        existing_hashes = {r.get('content_hash') for r in existing_rows if r.get('content_hash')}
+    except Exception:
+        existing_hashes = set()
+
+    seen = {}
+    accepted = []
+    problems = []
+    counts = {
+        'read': len(df),
+        'invalid': 0,
+        'duplicateInFile': 0,
+        'duplicateInDb': 0,
+        'unknownYear': 0,
+        'wouldInsert': 0,
+    }
+
+    for idx, row in df.iterrows():
+        rowno = idx + 2  # 表头 + 1-based
+        reasons = []
+        blocking = False
+
+        missing = [
+            c for c in REQUIRED_COLUMNS
+            if row.get(c) is None or (isinstance(row.get(c), str) and not row.get(c).strip())
+        ]
+        if missing:
+            reasons.append('缺少必填字段：' + '、'.join(missing))
+            blocking = True
+            counts['invalid'] += 1
+
+        url = row.get('detailUrl')
+        content = row.get('content')
+        row_hash = hashlib.sha256(f"{url or ''}|{content or ''}".encode('utf-8')).hexdigest()
+
+        if row_hash in seen:
+            reasons.append(f"文件内重复（与第 {seen[row_hash]} 行相同）")
+            blocking = True
+            counts['duplicateInFile'] += 1
+        elif row_hash in existing_hashes:
+            reasons.append('与库内已有记录重复')
+            blocking = True
+            counts['duplicateInDb'] += 1
+        else:
+            seen[row_hash] = rowno
+
+        published_at, year_known = _parse_full_date(row.get('time'))
+        if not year_known:
+            reasons.append('日期仅有月日，年份未知（可用，但无法参与日期范围筛选）')
+            counts['unknownYear'] += 1
+
+        if not blocking:
+            counts['wouldInsert'] += 1
+            accepted.append({
+                'values': tuple(
+                    (None if (isinstance(v, float) and pd.isna(v)) else v)
+                    for v in [row.get(c) for c in TEMPLATE_COLUMNS]
+                ),
+                'published_at': published_at,
+                'year_known': year_known,
+                'content_hash': row_hash,
+            })
+
+        if reasons:
+            preview = {c: ('' if row.get(c) is None else str(row.get(c))[:40]) for c in REQUIRED_COLUMNS}
+            problems.append({
+                'row': rowno,
+                'blocking': blocking,
+                'reasons': reasons,
+                'preview': preview,
+            })
+
+    return {'counts': counts, 'accepted': accepted, 'problems': problems}
+
+
+@app.route('/data/import/precheck', methods=['POST'])
+def precheck_import():
+    """导入预检：只分析不写库，返回问题行与预计新增/跳过数。"""
+    file = request.files.get('file')
+    if not file or not file.filename:
+        return jsonify({'message': 'error', 'code': 400, 'data': {'error': '未找到上传文件'}}), 400
+    try:
+        df = _read_import_dataframe(file)
+        analysis = _analyze_import(df)
+        counts = analysis['counts']
+        return jsonify({
+            'message': 'success',
+            'code': 200,
+            'data': {
+                'filename': file.filename,
+                'summary': counts,
+                'problems': analysis['problems'][:50],
+                'problemTotal': len(analysis['problems']),
+                'note': '预检不写入数据库；提交导入后实际新增数应与 wouldInsert 一致',
+            }
+        })
+    except ValueError as e:
+        return jsonify({'message': 'error', 'code': 400, 'data': {'error': str(e)}}), 400
+    except Exception as e:
+        print("导入预检失败：", e)
+        return jsonify({'message': 'error', 'code': 500, 'data': {'error': str(e)}}), 500
+
+
 @app.route('/data/import', methods=['POST'])
 def import_cases():
-    """导入病例数据，支持 CSV / Excel，结构必须与模板完全一致。"""
+    """导入病例数据：自动跳过重复行，并记录本批次的读取/跳过/失败/新增数。"""
     file = request.files.get('file')
     if not file or not file.filename:
         return jsonify({'message': 'error', 'code': 400, 'data': {'error': '未找到上传文件'}}), 400
 
     filename = file.filename
-    ext = os.path.splitext(filename)[1].lower()
-
     try:
-        if ext == '.csv':
-            df = pd.read_csv(file)
-        elif ext in ('.xls', '.xlsx'):
-            df = pd.read_excel(file, engine='openpyxl')
-        else:
-            return jsonify({'message': 'error', 'code': 400, 'data': {'error': '仅支持 CSV / Excel 文件导入'}}), 400
+        df = _read_import_dataframe(file)
+        analysis = _analyze_import(df)
+        counts = analysis['counts']
+        accepted = analysis['accepted']
 
-        cols = [str(c).strip() for c in df.columns]
-        if cols != TEMPLATE_COLUMNS:
-            return jsonify({
-                'message': 'error',
-                'code': 400,
-                'data': {'error': '文件列结构与导入模板不一致，请先下载最新模板'}
-            }), 400
-
-        df = df.where(pd.notnull(df), None)
-
-        invalid_rows = []
-        for idx, row in df.iterrows():
-            missing = []
-            for col in REQUIRED_COLUMNS:
-                val = row.get(col)
-                if val is None or (isinstance(val, str) and not val.strip()):
-                    missing.append(col)
-            if missing:
-                invalid_rows.append(idx + 2)  # +2: header + 1-based 行号
-
-        if invalid_rows:
-            sample = invalid_rows[:5]
-            msg = f"部分行缺少必填字段（示例行号：{sample}），已终止导入。"
-            return jsonify({'message': 'error', 'code': 400, 'data': {'error': msg}}), 400
-
+        inserted = 0
+        batch_id = None
         conn = _get_db_conn()
         cursor = conn.cursor()
         try:
-            sql = (
-                "INSERT INTO cases (type, gender, age, time, content, "
-                "docName, docHospital, department, detailUrl, height, weight, illDuration, allergy) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            if accepted:
+                sql = (
+                    "INSERT INTO cases (type, gender, age, time, content, "
+                    "docName, docHospital, department, detailUrl, height, weight, "
+                    "illDuration, allergy, published_at, year_known, source, is_mock, "
+                    "content_hash, crawled_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                )
+                payload = []
+                for item in accepted:
+                    payload.append(
+                        item['values'] + (
+                            item['published_at'], item['year_known'], 'import', 0,
+                            item['content_hash'], datetime.now(),
+                        )
+                    )
+                cursor.executemany(sql, payload)
+                inserted = cursor.rowcount or len(payload)
+
+                _create_version_with_snapshot(
+                    conn,
+                    action='import',
+                    description=(
+                        f"文件 {filename} 导入：读取 {counts['read']} 条，"
+                        f"新增 {inserted} 条，跳过重复 {counts['duplicateInFile'] + counts['duplicateInDb']} 条，"
+                        f"无效 {counts['invalid']} 条"
+                    ),
+                    operator='数据导入',
+                    delta_records=inserted
+                )
+
+            cursor.execute(
+                "INSERT INTO import_batches "
+                "(filename, mode, total_read, inserted, skipped_duplicate, failed, detail) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (
+                    filename, 'import', counts['read'], inserted,
+                    counts['duplicateInFile'] + counts['duplicateInDb'],
+                    counts['invalid'],
+                    json.dumps(counts, ensure_ascii=False),
+                )
             )
-            data = []
-            for _, row in df.iterrows():
-                values = []
-                for col in TEMPLATE_COLUMNS:
-                    v = row.get(col)
-                    if isinstance(v, float) and pd.isna(v):
-                        v = None
-                    values.append(v if v is not None else None)
-                data.append(tuple(values))
-
-            cursor.executemany(sql, data)
-            inserted = cursor.rowcount or len(data)
-
-            # 记录版本与快照
-            _create_version_with_snapshot(
-                conn,
-                action='import',
-                description=f"文件 {filename} 导入，新增 {inserted} 条记录",
-                operator='数据导入',
-                delta_records=inserted
-            )
-
+            batch_id = cursor.lastrowid
             conn.commit()
         except Exception as e:
             conn.rollback()
@@ -935,8 +1172,17 @@ def import_cases():
         return jsonify({
             'message': 'success',
             'code': 200,
-            'data': {'inserted': inserted}
+            'data': {
+                'batchId': batch_id,
+                'read': counts['read'],
+                'inserted': inserted,
+                'skippedDuplicate': counts['duplicateInFile'] + counts['duplicateInDb'],
+                'failed': counts['invalid'],
+                'unknownYear': counts['unknownYear'],
+            }
         })
+    except ValueError as e:
+        return jsonify({'message': 'error', 'code': 400, 'data': {'error': str(e)}}), 400
     except Exception as e:
         print("导入病例数据失败：", e)
         return jsonify({'message': 'error', 'code': 500, 'data': {'error': str(e)}}), 500
@@ -1352,52 +1598,103 @@ def publish_template(template_id):
 
 
 def _parse_filter_date(date_str):
-    """将前端 startDate / endDate（YYYY-MM-DD）转换为统一的月份-日期基准（年固定为 2000）。"""
+    """解析前端传入的完整日期（YYYY-MM-DD / YYYY/MM/DD），不做年份替换。"""
     if not date_str:
         return None
-    try:
-        dt = datetime.strptime(str(date_str), "%Y-%m-%d")
-        return datetime(2000, dt.month, dt.day)
-    except Exception:
-        return None
-
-
-def _parse_case_date(value):
-    """解析 cases.time 字段，支持 'MM.DD' 或 'YYYY-MM-DD' 两种形式。"""
-    if not value:
-        return None
-    s = str(value).strip()
-    for fmt in ("%Y-%m-%d", "%m.%d"):
+    s = str(date_str).strip()
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d"):
         try:
-            dt = datetime.strptime(s, fmt)
-            return datetime(2000, dt.month, dt.day)
+            return datetime.strptime(s, fmt).date()
         except Exception:
             continue
     return None
 
 
-def _filter_cases(cases, params):
-    """根据前端传入的 params 中的 caseFilter 与时间范围进行过滤。
+def _case_date_info(row):
+    """返回 (完整日期 或 None, (月, 日) 或 None)。
 
-    cases: 来自 medicalinfo.cases 的记录（id,type,gender,age,time,...）
+    年份可核实的记录（year_known=1）返回完整日期；仅月日的旧记录 full_date 为 None，
+    避免把不同年份的同月同日误当成同一天比较。
     """
+    published_at = row[14] if len(row) > 14 else None
+    year_known = row[15] if len(row) > 15 else 0
+    if published_at and int(year_known or 0) == 1:
+        if isinstance(published_at, datetime):
+            d = published_at.date()
+            return d, (d.month, d.day)
+        if isinstance(published_at, date):
+            return published_at, (published_at.month, published_at.day)
+        try:
+            d = datetime.strptime(str(published_at)[:10], "%Y-%m-%d").date()
+            return d, (d.month, d.day)
+        except Exception:
+            pass
+
+    raw = row[4] if len(row) > 4 else None
+    if raw:
+        s = str(raw).strip()
+        for fmt in ("%m.%d", "%Y-%m-%d"):
+            try:
+                d = datetime.strptime(s, fmt)
+                return (d.date() if fmt == "%Y-%m-%d" else None), (d.month, d.day)
+            except Exception:
+                continue
+    return None, None
+
+
+def _build_filter_text(case_filter, date_mode, start_dt, end_dt):
+    parts = []
+    if case_filter.get('disease'):
+        parts.append(f"病种={case_filter['disease']}")
+    if case_filter.get('gender'):
+        parts.append(f"性别={case_filter['gender']}")
+    if case_filter.get('hospital'):
+        parts.append(f"医院={case_filter['hospital']}")
+    if date_mode == 'range' and (start_dt or end_dt):
+        parts.append(
+            f"日期={start_dt.isoformat() if start_dt else '不限'}~{end_dt.isoformat() if end_dt else '不限'}"
+        )
+    else:
+        parts.append("日期=全部数据")
+    return "；".join(parts) if parts else "全部记录"
+
+
+def _filter_cases(cases, params):
+    """按病例条件与时间范围过滤，并显式记录未知年份记录的去向。
+
+    返回 dict：
+      rows                过滤后的记录
+      dateMode            all / range
+      startDate/endDate   生效的日期范围
+      unknownYearExcluded 因日期范围被排除的"年份未知"记录数
+      unknownYearIncluded 选择全部数据时纳入的"年份未知"记录数
+      filterText          人类可读的筛选说明
+    """
+    params = params or {}
     case_filter = params.get('caseFilter') or {}
     disease = case_filter.get('disease') or ''
     gender = case_filter.get('gender') or ''
     hospital = case_filter.get('hospital') or ''
 
-    # 时间范围：前端使用 YYYY-MM-DD，这里统一转换成 2000 年的日期，只比较月日
-    start_dt = _parse_filter_date(params.get('startDate') or '')
-    end_dt = _parse_filter_date(params.get('endDate') or '')
+    start_dt = _parse_filter_date(params.get('startDate'))
+    end_dt = _parse_filter_date(params.get('endDate'))
+
+    explicit_mode = str(params.get('dateMode') or '').lower()
+    if explicit_mode in ('all', 'range'):
+        date_mode = explicit_mode
+    else:
+        date_mode = 'range' if (start_dt or end_dt) else 'all'
+
+    use_range = date_mode == 'range' and (start_dt or end_dt)
 
     result = []
+    unknown_excluded = 0
+    unknown_included = 0
+
     for row in cases:
-        # row 结构见 medicalinfo.sql：id,type,gender,age,time,content,docName,docHospital,department,...
-        r_type = row[1]
-        r_gender = row[2]
-        r_hospital = row[7]
-        r_time_raw = row[4]
-        r_date = _parse_case_date(r_time_raw)
+        r_type = row[1] if len(row) > 1 else None
+        r_gender = row[2] if len(row) > 2 else None
+        r_hospital = row[7] if len(row) > 7 else None
 
         if disease and r_type != disease:
             continue
@@ -1405,13 +1702,31 @@ def _filter_cases(cases, params):
             continue
         if hospital and r_hospital != hospital:
             continue
-        if start_dt and (not r_date or r_date < start_dt):
-            continue
-        if end_dt and (not r_date or r_date > end_dt):
-            continue
+
+        full_date, _ = _case_date_info(row)
+        if use_range:
+            if full_date is None:
+                unknown_excluded += 1
+                continue
+            if start_dt and full_date < start_dt:
+                continue
+            if end_dt and full_date > end_dt:
+                continue
+        else:
+            if full_date is None:
+                unknown_included += 1
 
         result.append(row)
-    return result
+
+    return {
+        'rows': result,
+        'dateMode': date_mode,
+        'startDate': start_dt.isoformat() if start_dt else None,
+        'endDate': end_dt.isoformat() if end_dt else None,
+        'unknownYearExcluded': unknown_excluded,
+        'unknownYearIncluded': unknown_included,
+        'filterText': _build_filter_text(case_filter, date_mode, start_dt, end_dt),
+    }
 
 
 def _build_kpi(cases):
@@ -1424,33 +1739,69 @@ def _build_kpi(cases):
             continue
     avg_age = round(sum(ages) / len(ages), 1) if ages else None
 
+    sorted_ages = sorted(ages)
+    median_age = None
+    if sorted_ages:
+        mid = len(sorted_ages) // 2
+        median_age = (
+            sorted_ages[mid]
+            if len(sorted_ages) % 2
+            else round((sorted_ages[mid - 1] + sorted_ages[mid]) / 2, 1)
+        )
+
     disease_count = {}
     for r in cases:
-        t = r[1]
+        t = (r[1] if len(r) > 1 else None) or '未填写'
         disease_count[t] = disease_count.get(t, 0) + 1
-    top_disease = None
-    if disease_count:
-        top_disease = max(disease_count.items(), key=lambda x: x[1])[0]
+    top_disease = max(disease_count, key=disease_count.get) if disease_count else None
+    top_share = round(disease_count[top_disease] / total * 100, 1) if total and top_disease else None
+
+    dept_count = {}
+    for r in cases:
+        d = (r[8] if len(r) > 8 else None) or '未填写'
+        dept_count[d] = dept_count.get(d, 0) + 1
+    top_department = max(dept_count, key=dept_count.get) if dept_count else None
+
+    gender_male = sum(1 for r in cases if len(r) > 2 and r[2] == '男')
+    gender_female = sum(1 for r in cases if len(r) > 2 and r[2] == '女')
 
     return [
         {
             "key": "total",
-            "label": "病例总数",
+            "label": "筛选病例数",
             "value": total,
-            "desc": "筛选条件下的病例总量。"
+            "desc": "当前筛选条件下的记录条数（构成比的分母）。"
         },
         {
             "key": "avgAge",
             "label": "平均年龄",
             "value": avg_age,
-            "desc": "按病例年龄字段计算得到。"
+            "desc": "按年龄可解析的记录计算；缺失不计入分母。"
         },
         {
             "key": "topDisease",
-            "label": "最多疾病类型",
+            "label": "最多病种",
             "value": top_disease,
-            "desc": "在筛选范围内出现次数最高的疾病。"
-        }
+            "desc": f"出现次数最高的病种，占筛选病例 {top_share}%。" if top_share is not None else "无数据。"
+        },
+        {
+            "key": "medianAge",
+            "label": "年龄中位数",
+            "value": median_age,
+            "desc": "比平均值更不受极端年龄影响。"
+        },
+        {
+            "key": "topDepartment",
+            "label": "最多科室",
+            "value": top_department,
+            "desc": "按收录记录数排序，不代表实际接诊量。"
+        },
+        {
+            "key": "genderSplit",
+            "label": "性别构成",
+            "value": f"男 {gender_male} / 女 {gender_female}",
+            "desc": "以筛选病例总数为分母，未知性别未计入两端。"
+        },
     ]
 
 
@@ -1631,9 +1982,67 @@ def _apply_variables_to_text(template_str, var_map):
     return re.sub(r"{{(.*?)}}", replace, template_str)
 
 
-def _build_sections_from_template(template, filtered_cases, kpi, params):
+def _build_chart_payload(rows, cfg):
+    """为报告中的图表区块生成真实聚合结果（不再返回空对象）。"""
+    dimension = (cfg.get('dimension') or 'type').strip()
+    index_map = {
+        'type': 1, 'gender': 2, 'age': 3, 'department': 8, 'docHospital': 7,
+    }
+    idx = index_map.get(dimension, 1)
+    labels = {
+        'type': '病种', 'gender': '性别', 'age': '年龄',
+        'department': '科室', 'docHospital': '医院',
+    }
+
+    counts = Counter()
+    for r in rows:
+        if len(r) > idx:
+            counts[(r[idx] if r[idx] not in (None, '') else '未填写')] += 1
+
+    top_n = int(cfg.get('topN') or 8)
+    items = counts.most_common(top_n)
+    return {
+        "dimension": dimension,
+        "dimensionLabel": labels.get(dimension, dimension),
+        "chartType": cfg.get('chartType') or 'bar',
+        "categories": [i[0] for i in items],
+        "series": [{"name": "记录数", "data": [i[1] for i in items]}],
+        "total": len(rows),
+        "note": f"分母为筛选病例数 {len(rows)} 条；构成比 = 该类别记录数 / 筛选病例数",
+    }
+
+
+def _build_similar_case_rows(query, field_names):
+    """调用已加载的 BERT 检索，返回相似病例表格行（而非复用筛选结果）。"""
+    if not query or ai_engine is None:
+        return [], "未提供参照病例文本或 AI 引擎未就绪，无法生成相似病例"
+    try:
+        result = ai_engine.predict(query)
+    except Exception as e:
+        return [], f"相似病例检索失败：{e}"
+
+    similar = result.get('similar_cases') or []
+    if not similar:
+        return [], "未检索到相似病例（相似度过低）"
+
+    # 模板字段名与检索结果字段名的映射
+    alias = {
+        'type': 'type', 'disease': 'type', 'gender': 'gender', 'age': 'age',
+        'time': 'visitTime', 'visitTime': 'visitTime',
+        'content': 'content', 'symptoms': 'symptoms',
+        'docName': 'docName', 'docHospital': 'docHospital',
+        'department': 'department', 'detailUrl': 'detailUrl',
+    }
+    rows = []
+    for item in similar[:10]:
+        rows.append([item.get(alias.get(f, f), '') for f in field_names])
+    return rows, ""
+
+
+def _build_sections_from_template(template, filtered_cases, kpi, params, filter_result=None):
     sections = []
     blocks = template.get('blocks') or []
+    filter_result = filter_result or {}
 
     case_filter = params.get('caseFilter') or {}
 
@@ -1652,6 +2061,8 @@ def _build_sections_from_template(template, filtered_cases, kpi, params):
         'total_cases': len(filtered_cases),
         'top_disease': top_disease_value or '',
         'query': params.get('query') or case_filter.get('disease') or '',
+        'filter_text': filter_result.get('filterText') or '',
+        'unknown_year': filter_result.get('unknownYearExcluded', 0),
     }
 
     for blk in blocks:
@@ -1682,44 +2093,52 @@ def _build_sections_from_template(template, filtered_cases, kpi, params):
                 "id": blk_id,
                 "type": "chart",
                 "typeLabel": "统计图表",
-                "title": "统计图表",
+                "title": cfg.get('title') or "统计图表",
                 "chartDesc": cfg.get('desc') or "",
                 "chartType": cfg.get('chartType') or "",
-                "data": {},
+                "data": _build_chart_payload(filtered_cases, cfg),
             })
         elif blk_type == 'table':
             source = cfg.get('source') or ''
-            if source == 'cases':
-                rows_source = filtered_cases
-            elif source == 'similar_cases':
-                rows_source = filtered_cases
-            else:
-                continue
             fields_str = cfg.get('fields') or ''
             field_names = [f.strip() for f in fields_str.split(',') if f.strip()]
             if not field_names:
                 continue
 
             header = [FIELD_LABELS.get(f, f) for f in field_names]
-            rows = []
-            for r in rows_source[:10]:
-                row_vals = []
-                for fname in field_names:
-                    idx = CASES_COLUMN_INDEX.get(fname)
-                    if idx is None or idx >= len(r):
-                        row_vals.append("")
-                    else:
-                        row_vals.append(r[idx])
-                rows.append(row_vals)
+            note = ""
 
-            sections.append({
+            rows = []
+            if source == 'cases':
+                rows_source = filtered_cases
+                title = "筛选病例明细（Top 10）"
+                for r in rows_source[:10]:
+                    row_vals = []
+                    for fname in field_names:
+                        idx = CASES_COLUMN_INDEX.get(fname)
+                        if idx is None or idx >= len(r):
+                            row_vals.append("")
+                        else:
+                            row_vals.append(r[idx])
+                    rows.append(row_vals)
+            elif source == 'similar_cases':
+                query = var_map['query'] or ''
+                rows, note = _build_similar_case_rows(query, field_names)
+                title = "相似病例（检索结果，参照文本：" + (query or "未提供") + "）"
+            else:
+                continue
+
+            section = {
                 "id": blk_id,
                 "type": "table",
                 "typeLabel": "病例表格",
-                "title": "部分病例明细（Top 10）",
+                "title": title,
                 "runtimeHeader": header,
                 "runtimeRows": rows,
-            })
+            }
+            if note:
+                section["note"] = note
+            sections.append(section)
 
     return sections
 
@@ -1736,7 +2155,8 @@ def generate_report():
     params = data.get('params') or {}
 
     all_cases = list(getAllCasesData())
-    filtered_cases = _filter_cases(all_cases, params)
+    filter_result = _filter_cases(all_cases, params)
+    filtered_cases = filter_result['rows']
     kpi = _build_kpi(filtered_cases)
 
     sections = []
@@ -1756,7 +2176,7 @@ def generate_report():
                     break
 
     if tpl and tpl.get('blocks'):
-        sections = _build_sections_from_template(tpl, filtered_cases, kpi, params)
+        sections = _build_sections_from_template(tpl, filtered_cases, kpi, params, filter_result)
 
     if not sections:
         text_section = {
@@ -1764,7 +2184,10 @@ def generate_report():
             "type": "text",
             "typeLabel": "文本说明",
             "title": "诊断说明 / 报告概述",
-            "runtimeContent": f"本报告基于模板 {template_id or '（未指定模板）'}，共筛选出 {len(filtered_cases)} 条病例。"
+            "runtimeContent": (
+                f"本报告基于模板 {template_id or '（未指定模板）'}，"
+                f"筛选条件：{filter_result['filterText']}，共 {len(filtered_cases)} 条记录。"
+            )
         }
 
         kpi_section = {
@@ -1784,18 +2207,47 @@ def generate_report():
             "id": "table-1",
             "type": "table",
             "typeLabel": "病例表格",
-            "title": "部分病例明细（Top 10）",
+            "title": "筛选病例明细（Top 10）",
             "runtimeHeader": header,
             "runtimeRows": rows
         }
 
         sections = [text_section, kpi_section, table_section]
 
+    # 统一在报告开头标注筛选条件、记录数与数据来源（预览与导出都会带上）
+    meta_section = {
+        "id": "meta-1",
+        "type": "text",
+        "typeLabel": "报告说明",
+        "title": "筛选条件与数据来源",
+        "runtimeContent": (
+            f"筛选条件：{filter_result['filterText']}；"
+            f"记录数：{len(filtered_cases)} 条；"
+            + (
+                f"年份未知记录：排除 {filter_result['unknownYearExcluded']} 条（仅有月日，无法确定年份）；"
+                if filter_result['dateMode'] == 'range'
+                else f"年份未知记录：纳入 {filter_result['unknownYearIncluded']} 条（仅有月日）；"
+            )
+            + "数据来源：medicalinfo.cases（在线问诊样本，非概率抽样），结论仅限所选记录，不代表人群患病率。"
+        )
+    }
+    sections = [meta_section] + sections
+
     return jsonify({
         "message": "success",
         "code": 200,
         "data": {
-            "sections": sections
+            "sections": sections,
+            "meta": {
+                "filterText": filter_result['filterText'],
+                "dateMode": filter_result['dateMode'],
+                "startDate": filter_result['startDate'],
+                "endDate": filter_result['endDate'],
+                "total": len(filtered_cases),
+                "unknownYearExcluded": filter_result['unknownYearExcluded'],
+                "unknownYearIncluded": filter_result['unknownYearIncluded'],
+                "source": "medicalinfo.cases（在线问诊样本，非概率抽样）",
+            }
         }
     })
 
@@ -1810,7 +2262,8 @@ def export_report():
     sections_from_client = data.get('sections') or []
 
     all_cases = list(getAllCasesData())
-    filtered_cases = _filter_cases(all_cases, params)
+    filter_result = _filter_cases(all_cases, params)
+    filtered_cases = filter_result['rows']
     kpi = _build_kpi(filtered_cases)
 
     tpl = data.get('template') or None
@@ -1832,7 +2285,7 @@ def export_report():
     if sections_from_client:
         sections = sections_from_client
     elif tpl and tpl.get('blocks'):
-        sections = _build_sections_from_template(tpl, filtered_cases, kpi, params)
+        sections = _build_sections_from_template(tpl, filtered_cases, kpi, params, filter_result)
     else:
         sections = []
 
@@ -1846,7 +2299,18 @@ def export_report():
     summary_rows.append({'类别': '报告参数', '键': '疾病筛选', '值': case_filter.get('disease') or '全部'})
     summary_rows.append({'类别': '报告参数', '键': '性别筛选', '值': case_filter.get('gender') or '全部'})
     summary_rows.append({'类别': '报告参数', '键': '医院筛选', '值': case_filter.get('hospital') or '全部'})
-    summary_rows.append({'类别': '报告参数', '键': '病例条数', '值': len(filtered_cases)})
+    summary_rows.append({'类别': '报告参数', '键': '日期模式', '值': '全部数据' if filter_result['dateMode'] == 'all' else '指定日期范围'})
+    summary_rows.append({
+        '类别': '报告参数',
+        '键': '未知年份记录',
+        '值': (
+            f"排除 {filter_result['unknownYearExcluded']} 条（仅有月日，无法确定年份）"
+            if filter_result['dateMode'] == 'range'
+            else f"纳入 {filter_result['unknownYearIncluded']} 条（仅有月日，年份未知）"
+        ),
+    })
+    summary_rows.append({'类别': '报告参数', '键': '数据来源', '值': 'medicalinfo.cases（在线问诊样本，非概率抽样，结论仅限所选记录）'})
+    summary_rows.append({'类别': '报告参数', '键': '筛选病例数', '值': len(filtered_cases)})
 
     for item in kpi:
         summary_rows.append({

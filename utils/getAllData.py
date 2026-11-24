@@ -1,3 +1,9 @@
+"""旧版统计函数（已弃用）。
+
+统计口径已统一到 utils/stats.py，由 /getHomeData、/stats/* 与报告共用。
+本文件保留仅为历史参考，不应在新代码中调用。
+"""
+
 from utils.getPublicData import getAllCasesData
 
 

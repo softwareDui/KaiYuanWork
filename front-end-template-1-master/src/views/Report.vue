@@ -175,8 +175,8 @@
 
             <div class="mini-preview">
               <div class="mini-title">参数预览</div>
-              <p>时间：{{ generateForm.startDate || '未选' }} 至
-                {{ generateForm.endDate || '未选' }}</p>
+              <p>时间：<template v-if="generateForm.dateMode === 'all'">全部数据</template><template v-else>{{ generateForm.startDate || '未选' }} 至
+                {{ generateForm.endDate || '未选' }}</template></p>
               <p>
                 筛选：
                 {{ generateForm.caseFilter.disease || '全部疾病' }} /
@@ -205,8 +205,9 @@
               <div class="summary-row">
                 <span>时间范围：</span>
                 <span>
-                  {{ generateForm.startDate || '未选' }} 至
-                  {{ generateForm.endDate || '未选' }}
+                  <template v-if="generateForm.dateMode === 'all'">全部数据</template>
+                  <template v-else>{{ generateForm.startDate || '未选' }} 至
+                  {{ generateForm.endDate || '未选' }}</template>
                 </span>
               </div>
             </div>
@@ -707,6 +708,8 @@ export default {
         title: "",
         startDate: "",
         endDate: "",
+        // all = 全部数据；range = 指定日期范围
+        dateMode: "range",
         quickRange: "",
         caseFilter: {
           disease: "",
@@ -722,6 +725,7 @@ export default {
       // 供选择的枚举（当前仅支持统计类模板）
       templateTypes: ["统计类"],
       quickRanges: [
+        { value: "all", label: "全部数据" },
         { value: "7d", label: "近 7 天" },
         { value: "30d", label: "近 30 天" },
         { value: "custom", label: "自定义" },
@@ -813,7 +817,10 @@ export default {
         return !!this.generateForm.templateId;
       }
       if (this.currentStep === 2) {
-        return !!this.generateForm.title && !!this.generateForm.startDate && !!this.generateForm.endDate;
+        const hasDate =
+          this.generateForm.dateMode === "all" ||
+          (!!this.generateForm.startDate && !!this.generateForm.endDate);
+        return !!this.generateForm.title && hasDate;
       }
       return true;
     },
@@ -867,6 +874,8 @@ export default {
         title: "",
         startDate: "",
         endDate: "",
+        // all = 全部数据；range = 指定日期范围
+        dateMode: "range",
         quickRange: "",
         caseFilter: {
           disease: "",
@@ -886,14 +895,23 @@ export default {
         `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
           d.getDate()
         ).padStart(2, "0")}`;
-      if (value === "7d") {
+      if (value === "all") {
+        // 全部数据：清空日期，后端按 dateMode=all 统计历史记录（含年份未知）
+        this.generateForm.dateMode = "all";
+        this.generateForm.startDate = "";
+        this.generateForm.endDate = "";
+      } else if (value === "7d") {
+        this.generateForm.dateMode = "range";
         const start = new Date(today.getTime() - 6 * 24 * 3600 * 1000);
         this.generateForm.startDate = format(start);
         this.generateForm.endDate = format(today);
       } else if (value === "30d") {
+        this.generateForm.dateMode = "range";
         const start = new Date(today.getTime() - 29 * 24 * 3600 * 1000);
         this.generateForm.startDate = format(start);
         this.generateForm.endDate = format(today);
+      } else {
+        this.generateForm.dateMode = "range";
       }
     },
     selectTemplate(tpl) {
@@ -910,9 +928,13 @@ export default {
         this.notify("请先在第 1 步选择一个要使用的报告模板。");
         return;
       }
-      if (!this.generateForm.title || !this.generateForm.startDate || !this.generateForm.endDate) {
+      if (
+        !this.generateForm.title ||
+        (this.generateForm.dateMode !== "all" &&
+          (!this.generateForm.startDate || !this.generateForm.endDate))
+      ) {
         this.currentStep = 2;
-        this.notify("请在第 2 步填写“报告名称”和完整的时间范围。");
+        this.notify("请在第 2 步填写“报告名称”，并选择日期范围或“全部数据”。");
         return;
       }
       this.generating = true;

@@ -5,6 +5,7 @@ import Pred from '../views/Pred.vue'
 import TableData from '../views/TableData.vue'
 import Report from '../views/Report.vue'
 import AiChat from '../views/AiChat.vue'
+import GroupCompare from '../views/GroupCompare.vue'
 
 Vue.use(VueRouter)
 
@@ -36,6 +37,12 @@ const routes = [{
     name: 'AiChat',
     component: AiChat,
     meta: { name: "AI医疗助手" }
+},
+{
+    path: '/group-compare',
+    name: 'GroupCompare',
+    component: GroupCompare,
+    meta: { name: "分组对比" }
 }]
 
 const router = new VueRouter({
