@@ -28,9 +28,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # 导入各个模块
 try:
     from scheduler_manager import scheduler_manager
-    from crawler_scheduler import scheduled_crawl_all_diseases, scheduled_crawl_disease
-    from data_sync_manager import scheduled_sync_csv_to_db, scheduled_validate_consistency
-    from model_trainer import scheduled_retrain_model, scheduled_evaluate_model
+    from medical_app.collection.worker import dispatch_due, heartbeat, schedule_daily
     logger.info("成功导入所有模块")
 except Exception as e:
     logger.error(f"导入模块失败: {e}")
@@ -39,7 +37,9 @@ except Exception as e:
 class SchedulerSystem:
     """定时任务系统管理器"""
     
-    def __init__(self):
+    def __init__(self, collection_only=False, sync_csv=False):
+        self.collection_only = collection_only
+        self.sync_csv = sync_csv
         self.running = False
         self.tasks = []
     
@@ -57,22 +57,24 @@ class SchedulerSystem:
                     'job_id': 'crawl_all_diseases',
                     'trigger': 'cron',
                     'cron_expression': {'hour': 1, 'minute': 0},  # 每天凌晨1点执行
-                    'func': scheduled_crawl_all_diseases,
-                    'args': (10,),  # 每个疾病爬取10页
+                    'func': schedule_daily,
+                    'args': (),
                     'kwargs': {},
                     'description': '爬取所有疾病数据'
                 },
-                # 数据同步任务配置
-                'sync_csv_to_db': {
-                    'job_id': 'sync_csv_to_db',
-                    'trigger': 'interval',
-                    'hours': 0,
-                    'minutes': 30,  # 每30分钟执行一次
-                    'func': scheduled_sync_csv_to_db,
-                    'args': (),
-                    'kwargs': {},
-                    'description': '同步CSV数据到数据库'
+                'dispatch_due': {
+                    'job_id': 'dispatch_due','trigger': 'interval','seconds': 3,
+                    'func': dispatch_due,'args': (),'kwargs': {},'description': '执行到期的采集任务'
                 },
+                'collection_heartbeat': {
+                    'job_id': 'collection_heartbeat','trigger': 'interval','seconds': 8,
+                    'func': heartbeat,'args': (),'kwargs': {},'description': '更新采集服务心跳'
+                },
+            }
+            if not self.collection_only:
+                from data_sync_manager import scheduled_validate_consistency
+                from model_trainer import scheduled_retrain_model, scheduled_evaluate_model
+                default_config.update({
                 # 数据一致性验证任务配置
                 'validate_consistency': {
                     'job_id': 'validate_consistency',
@@ -103,8 +105,12 @@ class SchedulerSystem:
                     'kwargs': {},
                     'description': '评估模型性能'
                 }
-            }
-            
+                })
+            if self.sync_csv:
+                from data_sync_manager import scheduled_sync_csv_to_db
+                default_config['sync_csv_to_db'] = dict(
+                    job_id='sync_csv_to_db',trigger='interval',minutes=30,
+                    func=scheduled_sync_csv_to_db,args=(),kwargs={},description='同步旧版 CSV')
             # 使用传入的配置或默认配置
             task_config = config or default_config
             
@@ -150,6 +156,12 @@ class SchedulerSystem:
     def start(self):
         """启动定时任务系统"""
         try:
+            from medical_app.collection.haodf import DISEASES
+            from medical_app.collection.settings import install
+            from medical_app.data.schema import ensure_data_management_tables
+            ensure_data_management_tables(DISEASES)
+            install()
+            heartbeat()
             # 配置任务
             if not self.configure_tasks():
                 logger.error("任务配置失败，无法启动系统")
@@ -291,6 +303,8 @@ def parse_arguments():
                         default='start', help='操作: start(启动), stop(停止), list(列出), run(运行), pause(暂停), resume(恢复)')
     parser.add_argument('--job', '-j', help='任务ID，用于run/pause/resume操作')
     parser.add_argument('--daemon', '-d', action='store_true', help='以守护进程方式运行')
+    parser.add_argument('--collection-only', action='store_true', help='仅运行实时、每日采集和心跳')
+    parser.add_argument('--sync-legacy-csv', action='store_true', help='同时同步旧版中间 CSV 文件')
     return parser.parse_args()
 
 def main():
@@ -300,7 +314,7 @@ def main():
         args = parse_arguments()
         
         # 创建定时任务系统实例
-        scheduler_system = SchedulerSystem()
+        scheduler_system = SchedulerSystem(args.collection_only,args.sync_legacy_csv)
         
         # 设置信号处理
         setup_signal_handlers(scheduler_system)
@@ -310,10 +324,6 @@ def main():
             logger.info("启动医疗疾病数据定时任务系统...")
             
             if scheduler_system.start():
-                # 运行示例：立即执行一次数据爬取任务进行测试
-                logger.info("系统启动成功，执行一次测试任务")
-                scheduler_system.run_job_now('crawl_all_diseases')
-                
                 if args.daemon:
                     # 守护进程模式
                     logger.info("以守护进程模式运行")

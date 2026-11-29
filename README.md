@@ -67,7 +67,12 @@
 ```
 基于python医疗疾病数据分析大屏可视化系统/
 │
-├── app.py                       # Flask 主应用入口（REST API、数据管理、报告生成等）
+├── app.py                       # Flask 启动入口
+├── medical_app/                 # 应用工厂与 HTTP 业务模块
+│   ├── analytics.py             # 大屏和分组统计
+│   ├── prediction.py            # 模型加载与预测接口
+│   ├── data/                    # 病例导入、采集来源与版本管理
+│   └── reports/                 # 模板、报告内容与文件渲染
 ├── websocket_chat.py            # WebSocket 服务（AI 医疗助手，对接 DeepSeek）
 ├── requirements.txt             # Python 依赖包
 ├── .env                         # 环境配置文件（DeepSeek & 数据库等）
@@ -210,7 +215,24 @@ npm.cmd run serve -- --host 127.0.0.1 --port 8080
 
 访问 [大屏首页](http://127.0.0.1:8080/) 和 [AI 医疗助手](http://127.0.0.1:8080/ai-chat)。Flask API 使用 5000 端口，对话 WebSocket 使用 5001 端口。Flask 首次启动时会加载权重并计算病例向量，看到 `Running on http://127.0.0.1:5000` 后即可请求接口。
 
-需要使用可选的爬虫调度时，在根目录运行 `.\.venv\Scripts\python.exe -m spiders.start_scheduler --action list` 查看可用任务，或通过 `--action start` 启动调度。
+### 手动和自动采集
+
+在项目根目录的独立终端运行采集调度器。第一次启动 API 或调度器会创建配置、批次和来源映射表，并将旧快照的正文字段扩容。启用采集前应已执行上面的病例字段迁移。调度器与 Web 服务可以分别重启。
+
+```powershell
+.\.venv\Scripts\python.exe -m spiders.start_scheduler --action start --collection-only
+```
+
+- 数据管理 → 数据源管理中可以勾选病种、选择 5、10 或 30 分钟并保存。新选病种在下一次调度检查时即可开始，调度器依次处理到期任务。关闭实时或取消勾选后，正在执行的实时任务处理完当前页后退出。
+- “每日 01:00 补采”拥有独立开关，沿用原项目的凌晨采集计划。要切换为纯手动，关闭实时和每日两个开关后保存。“停用”会取消该病种的实时选择并阻止所有入口启动新任务。
+- 手动按钮直接调用 HTTP 服务，可在调度器离线时执行。来源要求验证或返回无法识别的列表时，页面显示失败原因；此前成功提交的页仍有效。
+- 大屏、病例表、统计和分组对比订阅已提交的数据版本；报告草稿在数据变更后提示重新生成。Vue 开发代理同时转发 `/api` 和 `/case-events`，自定义后端地址可用 `MEDICAL_API_TARGET`。
+- `--collection-only` 只运行采集相关任务。完整调度可继续运行原有模型维护任务；仅在确实需要导入旧中间文件时加 `--sync-legacy-csv`。
+
+**模块分工。** `medical_app/collection/haodf.py` 将网页适配成规范的列表字段和详情正文；`service.py` 负责手动、实时和每日采集的共同流程，网络访问与写入事务分开；`repository.py` 通过稳定的病程编号识别病例并保留栏目关联。历史链接对应多条记录时标为待核对。调度层读取数据库中的选择、心跳及检查时间；通知层观察已提交的版本，浏览器重连后可追上最新版本。
+
+开发测试使用 `python -m unittest discover -s tests`。设置 `COLLECTION_DB_TEST=1` 可运行 MySQL 集成测试，需要创建独立测试库的权限。测试仅复制病例表结构，使用构造的网页采集结果；结束时清理本次创建的测试库。
+
 
 ### 仓库维护
 
@@ -300,10 +322,65 @@ npm.cmd run serve -- --host 127.0.0.1 --port 8080
 
 ## 开发说明
 
-### 添加新功能
-1. 后端API：在 `app.py` 中添加新路由
-2. 前端页面：在 `src/views/` 下创建Vue组件
-3. 路由配置：在 `src/router/index.js` 中添加路由
+### 后端体系结构与分工
+
+Vue 通过原有 HTTP 接口访问 Flask，通过 Socket.IO 连接独立的对话服务。HTTP 服务采用模块化单体。应用工厂 `medical_app.create_app()` 注册业务蓝图，并在启动时装配预测引擎和爬虫调度器。
+
+```mermaid
+flowchart LR
+    Vue -->|HTTP| API[Flask 业务蓝图]
+    Vue -->|Socket.IO| Chat[websocket_chat.py]
+    API --> Analytics[大屏与分组统计]
+    API --> Cases[病例导入、来源与版本]
+    API --> Model[预测与相似检索]
+    API --> Reports[模板与报告]
+    Analytics --> Stats[utils.stats]
+    Cases --> Spider[爬虫调度器]
+    Model --> BERT[MedicalAI]
+    Reports -->|相似病例区块| BERT
+    Reports --> Render[导出格式策略]
+    Stats --> DB[(MySQL)]
+    Cases --> DB
+    Reports --> DB
+    Chat --> LLM[DeepSeek]
+```
+
+以下业务模块路径均相对 `medical_app/`，或按注明的项目根路径定位。
+
+| 开发任务 | 修改位置与约定 |
+|---|---|
+| 增加大屏指标或分组维度 | 在项目根目录的 `utils/stats.py` 实现计算，在 `analytics.py` 暴露接口。旧版大屏行数组由接口层适配。 |
+| 调整病例导入 | `data/cases.py` 处理 HTTP 请求。`data/imports.py` 共用文件解析和预检规则，正式导入在一个事务中写入病例、快照与批次。 |
+| 增加数据源或修改版本管理 | 来源操作在 `data/sources.py`，调度器通过应用工厂装配。版本查询和回滚在 `data/versions.py`，快照写入由 `data/snapshots.py` 复用调用方的事务。 |
+| 更换预测模型 | 装配提供 `predict(text)` 的引擎，返回 `prediction` 和 `similar_cases`。预测接口和相似病例报告共享该实例。 |
+| 扩展报告 | `reports/content.py` 负责筛选、指标和内容区块。`reports/exporters.py` 采用策略模式，每个渲染函数接收 `ReportExport` 并返回已定位到开头的内存文件。在 `EXPORT_FORMATS` 中登记格式、文件名及 MIME 类型。 |
+
+病例导入的协作顺序如下，事务由导入服务提交或回滚。
+
+```mermaid
+sequenceDiagram
+    participant UI as 数据管理页
+    participant API as 病例接口
+    participant S as 导入服务
+    participant DB as MySQL
+    UI->>API: POST /data/import/precheck
+    API->>S: 解析文件并预检
+    S->>DB: 查询已有病例指纹
+    S-->>API: 预计新增数和问题行
+    API-->>UI: 返回预检结果
+    UI->>API: POST /data/import
+    API->>S: 重新校验并提交批次
+    S->>DB: 有新增时写病例和快照，记录批次
+    alt 写入成功
+        S->>DB: 提交事务
+        API-->>UI: 批次编号和实际新增数
+    else 写入失败
+        S->>DB: 回滚事务
+        API-->>UI: 返回导入错误
+    end
+```
+
+新增 HTTP 接口时优先加入对应业务蓝图。新增独立业务域时，在应用工厂注册蓝图。前端页面和导航分别放在 Vue 项目的 `src/views/` 与 `src/router/`。组员可通过 `create_app(initialize=False)` 创建测试应用，跳过建表、模型加载和爬虫初始化。使用 `python -m unittest discover -s tests` 运行模块协作测试。
 
 ### 数据格式
 - API响应格式：JSON

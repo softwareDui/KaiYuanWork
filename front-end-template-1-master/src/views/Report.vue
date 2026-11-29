@@ -277,6 +277,9 @@
         <div class="right-panel">
           <div class="panel-title">报告预览</div>
           <dv-border-box-12 class="preview-box">
+            <p v-if="previewStale && previewSections.length" role="status">
+              病例数据已更新。<button :disabled="generating" @click="handleGenerateReport">重新生成预览</button>
+            </p>
             <div v-if="!previewSections.length" class="preview-placeholder">
               请选择模板并完成参数配置后，点击“生成报告并预览”，这里会展示完整报告。
             </div>
@@ -665,6 +668,7 @@
 </template>
 
 <script>
+import { observeCases } from "../api/caseUpdates";
 import templateMocks from "@/mock/reportTemplates";
 
 export default {
@@ -722,6 +726,7 @@ export default {
       },
       // 报告预览的节结构
       previewSections: [],
+      previewStale: false,
       // 供选择的枚举（当前仅支持统计类模板）
       templateTypes: ["统计类"],
       quickRanges: [
@@ -937,6 +942,7 @@ export default {
         this.notify("请在第 2 步填写“报告名称”，并选择日期范围或“全部数据”。");
         return;
       }
+      this.previewStale = false;
       this.generating = true;
       try {
         // 1. 组装请求体：携带当前选中的模板结构，便于后端按最新配置生成报告
@@ -1337,6 +1343,12 @@ export default {
       }
     },
   },
+  mounted() {
+    this.stopUpdates = observeCases(() => {
+      if (this.generating || this.previewSections.length) this.previewStale = true;
+    });
+  },
+  beforeDestroy() { this.stopUpdates(); },
   async created() {
     try {
       // TODO(backend): 将来改为从后端获取模板：

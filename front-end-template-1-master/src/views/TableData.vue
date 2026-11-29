@@ -98,24 +98,25 @@
           <!-- 1) 数据源管理（分页列表），高度固定，确保边框完整 -->
           <dv-border-box-12
             class="section section-source"
-            :style="{ height: '280px' }"
+            :style="{ height: 'auto' }"
           >
             <div class="section-inner">
               <div class="section-header">
                 <div class="section-title">数据源管理</div>
                 <div class="section-subtitle">
-                  配置各疾病爬虫是否参与数据更新，并支持手动立即爬取；定时调度仍由后台独立进程统一管理
+                  手动采集可随时执行。停用病种会同时关闭该病种的手动和自动采集。
                 </div>
               </div>
 
+              <collection-settings :sources="dataSources" @status="updateRunStatus" />
               <div class="source-table">
                 <div class="source-table-header">
                   <div class="col col-index">#</div>
                   <div class="col col-name">数据源名称</div>
                   <div class="col col-type">类型</div>
                   <div class="col col-status">状态</div>
-                  <div class="col col-update">最近更新时间</div>
-                  <div class="col col-desc">说明</div>
+                  <div class="col col-update">上次检查 / 数据变更</div>
+                  <div class="col col-desc">本次进度 / 下次检查</div>
                   <div class="col col-actions">操作</div>
                 </div>
                 <div
@@ -134,21 +135,29 @@
                         'status-dot',
                         !source.enabled
                           ? 'error'
-                          : (source.status === 'running' || isRunningSource(source))
+                          : (isRunningSource(source))
                           ? 'warning'
                           : 'success',
                       ]"
                     ></span>
                     <span v-if="!source.enabled">已停用</span>
                     <span
-                      v-else-if="source.status === 'running' || isRunningSource(source)"
+                      v-else-if="isRunningSource(source)"
                     >
-                      正在运行
+                      {{ runInfo(source).state === "stopping" ? "正在结束" : "正在采集" }}
                     </span>
+                    <span v-else-if="runInfo(source).state === 'error'">上次失败</span>
                     <span v-else>已启用</span>
                   </div>
-                  <div class="col col-update">{{ source.lastUpdate }}</div>
-                  <div class="col col-desc">{{ source.desc }}</div>
+                  <div class="col col-update">
+                    <div>{{ runInfo(source).lastCheck || "尚无检查记录" }}</div>
+                    <div>{{ runInfo(source).lastChange || "尚无变更记录" }}</div>
+                  </div>
+                  <div class="col col-desc">
+                    <div v-if="isRunningSource(source)">正在处理第 {{ runInfo(source).page || 1 }} 页</div>
+                    <div v-else>{{ runInfo(source).message || source.desc }}</div>
+                    <div v-if="runInfo(source).nextDue">实时计划 {{ runInfo(source).nextDue }}</div>
+                  </div>
                   <div class="col col-actions">
                     <button
                       class="btn btn-xs"
@@ -159,12 +168,12 @@
                     </button>
                     <button
                       class="btn btn-xs btn-primary"
-                      :disabled="!source.enabled || source.status === 'running' || isRunningSource(source)"
+                      :disabled="!source.enabled || isRunningSource(source)"
                       @click="confirmRunSource(source)"
                     >
                       <span v-if="!source.enabled">立即爬取</span>
                       <span
-                        v-else-if="source.status === 'running' || isRunningSource(source)"
+                        v-else-if="isRunningSource(source)"
                       >
                         正在爬取...
                       </span>
@@ -342,7 +351,10 @@
 </template>
 
 <script>
+import CollectionSettings from "../components/CollectionSettings.vue";
+import { observeCases } from "../api/caseUpdates";
 export default {
+  components: { CollectionSettings },
   data() {
     return {
       // 原有数据表格配置（作为第 7 部分保留）
@@ -369,6 +381,7 @@ export default {
       isUserScrolling: false,
 
       // 1) 数据源管理
+      runStatus: {},
       dataSources: [],
       currentPage: 1,
       pageSize: 4,
@@ -420,18 +433,21 @@ export default {
     },
   },
   async created() {
-    await this.delay(1500);
-    await Promise.all([
-      this.getTableList(),
-      this.fetchStatistics(),
-      this.fetchDataSources(),
-      this.fetchVersions(),
-      this.fetchQuality(),
-    ]);
+    this.stopUpdates = observeCases(this.refreshCases);
+    await this.refreshCases();
   },
   methods: {
-    delay(ms) {
-      return new Promise((resolve) => setTimeout(resolve, ms));
+    updateRunStatus(rows) {
+      this.runStatus = Object.fromEntries(rows.map(row => [row.code, row]));
+      this.dataSources.forEach(source => {
+        const status = this.runStatus[source.code];
+        if (status && typeof status.enabled === "boolean") source.enabled = status.enabled;
+      });
+    },
+    runInfo(source) { return this.runStatus[source.code] || {}; },
+    async refreshCases() {
+      await Promise.all([this.getTableList(), this.fetchStatistics(), this.fetchDataSources(),
+                        this.fetchVersions(), this.fetchQuality()]);
     },
     async getTableList() {
       const res = await this.$http.get("/tableData");
@@ -468,8 +484,8 @@ export default {
     async fetchDataSources() {
       const res = await this.$http.get("/data/sources");
       this.dataSources = res.data || [];
-      this.currentPage = 1;
-      this.pageInput = 1;
+      this.currentPage = Math.min(this.currentPage, this.totalPages || 1);
+      this.pageInput = this.currentPage;
     },
     async fetchQuality() {
       try {
@@ -482,7 +498,7 @@ export default {
     async fetchVersions() {
       const res = await this.$http.get("/data/versions");
       this.dataVersions = res.data || [];
-      this.versionPage = 1;
+      this.versionPage = Math.min(this.versionPage, this.versionTotalPages || 1);
     },
     changePage(page) {
       if (page < 1 || page > this.totalPages) return;
@@ -513,7 +529,8 @@ export default {
     },
     isRunningSource(source) {
       if (!source || !source.code) return false;
-      return this.runningSourceCodes.indexOf(source.code) !== -1;
+      return this.runningSourceCodes.includes(source.code) ||
+        ["running", "stopping"].includes(this.runInfo(source).state);
     },
     markSourceRunning(code) {
       if (!code) return;
@@ -584,9 +601,9 @@ export default {
         if (this.$message) {
           if (ok) {
             this.$message.success(
-              delta
+              inner.message || (delta
                 ? `爬虫执行完成，本次新增 ${delta} 条记录`
-                : "爬虫执行完成，本次未发现新增记录"
+                : "爬虫执行完成，本次未发现新增记录")
             );
           } else {
             this.$message.error(errorText || wrapper.message || "爬虫执行失败，请稍后重试");
@@ -851,6 +868,7 @@ export default {
     },
   },
   beforeDestroy() {
+    if (this.stopUpdates) this.stopUpdates();
     if (this.autoScrollTimer) {
       clearInterval(this.autoScrollTimer);
       this.autoScrollTimer = null;

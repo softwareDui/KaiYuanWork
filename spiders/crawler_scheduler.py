@@ -1,8 +1,7 @@
 import logging
 import time
-import os
-import sys
-import importlib.util
+from medical_app.collection.haodf import DISEASES
+from medical_app.collection.service import Unavailable, run
 from datetime import datetime
 
 # 配置日志 - 简化输出
@@ -16,22 +15,7 @@ logging.basicConfig(
 logger = logging.getLogger('crawler_scheduler')
 
 # 疾病类型列表，用于定时爬取
-disease_types = [
-    '感冒',
-    '高血压',
-    '糖尿病',
-    '冠心病',
-    '肺炎',
-    '胃炎',
-    '肝炎',
-    '肾炎',
-    '抑郁症',
-    '骨折',
-    '肠胃炎',
-    '风湿',
-    '哮喘',
-    '气管炎'
-]
+disease_types = list(DISEASES)
 
 # 上次爬取时间记录
 last_crawl_times = {}
@@ -39,131 +23,16 @@ last_crawl_times = {}
 class CrawlerScheduler:
     """爬虫调度器"""
     
-    def __init__(self):
-        self.spider_module = None
-        self.spider_class = None
-        self._load_spider_module()
-    
-    def _load_spider_module(self):
-        """动态加载spiderMain.py模块"""
-        try:
-            # 获取当前目录
-            current_dir = os.path.dirname(os.path.abspath(__file__))
-            spider_main_path = os.path.join(current_dir, 'spiderMain.py')
-            
-            if not os.path.exists(spider_main_path):
-                logger.error(f"spiderMain.py文件不存在: {spider_main_path}")
-                return
-            
-            # 动态导入模块
-            spec = importlib.util.spec_from_file_location("spiderMain", spider_main_path)
-            self.spider_module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(self.spider_module)
-            
-            # 获取spider类
-            self.spider_class = getattr(self.spider_module, 'spider', None)
-            if not self.spider_class:
-                logger.error("在spiderMain.py中未找到spider类")
-                return
-            
-            logger.info("成功加载spiderMain.py模块")
-        except Exception as e:
-            logger.error(f"加载spiderMain.py模块失败: {e}")
-    
     def crawl_disease(self, disease_name, pages=3):
-        """爬取指定疾病的数据
-        
-        Args:
-            disease_name: 疾病名称
-            pages: 要爬取的页数
-        """
+        """兼容原有调用，复用网页手动采集的互斥与增量入库规则。"""
         try:
-            if not self.spider_class:
-                logger.error("spider类未加载，无法执行爬取")
-                self._load_spider_module()
-                if not self.spider_class:
-                    return False
-            
-            logger.info(f"开始爬取疾病: {disease_name}, 爬取页数: {pages}")
-            
-            # 记录开始时间
-            start_time = time.time()
-            
-            # 创建爬虫实例
-            crawler = self.spider_class()
-            # 初始化爬虫（创建CSV文件等）
-            crawler.init()
-            
-            # 执行爬取
-            # 由于spiderMain.py中的main方法是递归的，我们需要修改为循环调用
-            page = 1
-            total_items = 0
-            
-            print(f"开始爬取疾病: {disease_name}, 计划爬取{pages}页")
-            while page <= pages:
-                print(f"正在爬取疾病: {disease_name}, 第{page}页/共{pages}页")
-                logger.warning(f"正在爬取疾病: {disease_name}, 第{page}页/共{pages}页")
-                # 尝试爬取当前页
-                try:
-                    # 调用爬虫的main方法，传入疾病名称和页码
-                    items_count = crawler.main(disease_name, page)
-                    total_items += items_count
-                    page += 1
-                    # 添加适当的延迟，避免对目标网站造成过大压力
-                    time.sleep(1)  # 减少页面之间的等待时间到1秒
-                except Exception as e:
-                    logger.error(f"爬取第{page}页失败: {e}")
-                    # 重试当前页，最多重试3次
-                    retry_count = 0
-                    max_retries = 3
-                    while retry_count < max_retries:
-                        retry_count += 1
-                        logger.info(f"第{retry_count}次重试爬取第{page}页")
-                        try:
-                            time.sleep(1)  # 减少重试前的等待时间到1秒
-                            items_count = crawler.main(disease_name, page)
-                            total_items += items_count
-                            page += 1
-                            break
-                        except Exception as e_retry:
-                            logger.error(f"重试第{retry_count}次失败: {e_retry}")
-                    else:
-                        # 所有重试都失败，跳过当前页
-                        logger.error(f"所有重试都失败，跳过第{page}页")
-                        page += 1
-            
-            # 计算爬取耗时
-            elapsed_time = time.time() - start_time
-            
-            # 更新上次爬取时间
-            last_crawl_times[disease_name] = datetime.now()
-            
-            logger.info(f"疾病 {disease_name} 爬取完成，共获取 {total_items} 条数据，耗时 {elapsed_time:.2f} 秒")
-            
-            # 尝试调用数据库保存方法（如果存在）
-            try:
-                # 检查spider类中是否有save_to_sql方法
-                if hasattr(crawler, 'save_to_sql'):
-                    logger.info("尝试将数据保存到数据库")
-                    crawler.save_to_sql()
-                else:
-                    logger.warning("spider类中未找到save_to_sql方法")
-            except Exception as e:
-                logger.error(f"保存数据到数据库失败: {e}")
-            
-            # 所有页面爬取完成后关闭浏览器
-            if hasattr(crawler, 'close_selenium'):
-                logger.info("关闭Selenium浏览器")
-                crawler.close_selenium()
-            
-            return True
-        except Exception as e:
-            logger.error(f"爬取疾病 {disease_name} 时发生错误: {e}")
-            # 发生错误时也关闭浏览器
-            if 'crawler' in locals() and hasattr(crawler, 'close_selenium'):
-                crawler.close_selenium()
+            result = run(disease_name, 'manual', pages)
+        except Unavailable as exc:
+            logger.info("%s：%s", disease_name, exc)
             return False
-    
+        last_crawl_times[disease_name] = datetime.now()
+        return result['success']
+
     def crawl_all_diseases(self, pages=3):
         """爬取所有配置的疾病数据
         

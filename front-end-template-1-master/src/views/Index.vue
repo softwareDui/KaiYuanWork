@@ -387,6 +387,7 @@
 </template>
 
 <script>
+import { observeCases } from "../api/caseUpdates";
 import $ from "jquery";
 import LeftTop from "@/components/LeftTop.vue";
 function formatter(number) {
@@ -1307,7 +1308,8 @@ export default {
       }
     },
     // 从后端拉取数据（带当前筛选条件，自动刷新时保留筛选）
-    async fetchHomeData() {
+    async fetchHomeData(refreshOptions = false) {
+      const seq = this.homeSeq = (this.homeSeq || 0) + 1;
       try {
         const res = await this.$http.get("/getHomeData", {
           params: this.buildQueryParams(),
@@ -1315,7 +1317,7 @@ export default {
         const data = res.data;
 
         // 疾病/时间下拉选项只取一次全量，避免筛选后选项收缩
-        if (!this.diseaseOptions.length || !this.timeOptions.length) {
+        if (refreshOptions || !this.diseaseOptions.length || !this.timeOptions.length) {
           const base = await this.$http.get("/getHomeData");
           const rows = (base.data && base.data.casesData) || [];
           this.diseaseOptions = Array.from(
@@ -1326,6 +1328,7 @@ export default {
           );
         }
 
+        if (seq !== this.homeSeq) return;
         this.applyOverview(data.overview, data.casesData);
       } catch (e) {
         console.error("获取大屏数据失败：", e);
@@ -1334,28 +1337,20 @@ export default {
   },
   async created() {
     this.diseaseRadarChart = null;
-    $(document).ready(async () => {
-      setInterval(() => {
-        this.setPieData();
-        this.setWordData();
-      }, 1000);
-      setInterval(() => {
-        this.setCircleData();
-      }, 3000);
-      setInterval(() => {
-        this.setLastData();
-      }, 2000);
-      // 周期性从后端拉取最新数据，实现前端实时刷新
-      setInterval(() => {
-        this.fetchHomeData();
-      }, 30000);
-    });
   },
-  async mounted() {
-    await this.fetchHomeData();
+  mounted() {
+    this.drawTimers = [
+      setInterval(() => { this.setPieData(); this.setWordData(); }, 1000),
+      setInterval(this.setCircleData, 3000),
+      setInterval(this.setLastData, 2000),
+    ];
+    this.stopUpdates = observeCases(() => this.fetchHomeData(true));
+    this.fetchHomeData();
     window.addEventListener("resize", this.handleWindowResize);
   },
   beforeDestroy() {
+    this.drawTimers.forEach(clearInterval);
+    this.stopUpdates();
     window.removeEventListener("resize", this.handleWindowResize);
     if (this.diseaseRadarChart) {
       this.diseaseRadarChart.dispose();

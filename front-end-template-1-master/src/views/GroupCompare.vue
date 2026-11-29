@@ -314,6 +314,7 @@
 </template>
 
 <script>
+import { observeCases } from "../api/caseUpdates";
 export default {
   name: "GroupCompare",
   data() {
@@ -476,6 +477,14 @@ export default {
     this.handleQuery();
   },
   mounted() {
+    this.stopUpdates = observeCases(async () => {
+      if (this.loading) {
+        this.refreshAfterQuery = true;
+      } else if (this.appliedGroups && this.appliedGroups.A) {
+        await this.handleQuery(true);
+        if (this.drill.visible) await this.fetchDrillCases();
+      }
+    });
     window.addEventListener("resize", this.handleResize);
     // created 中的请求若在挂载前返回，这里补一次图表渲染
     if (this.result && !this.isEmpty) {
@@ -483,6 +492,7 @@ export default {
     }
   },
   beforeDestroy() {
+    this.stopUpdates();
     window.removeEventListener("resize", this.handleResize);
     // 让仍在途的请求失效，避免销毁后写数据
     this.querySeq += 1;
@@ -528,11 +538,11 @@ export default {
       }
       return true;
     },
-    async handleQuery() {
-      if (!this.validateGroups()) return;
+    async handleQuery(reuse = false) {
+      if (reuse !== true && !this.validateGroups()) return;
 
-      const payloadA = this.buildGroupPayload(this.groupForms[0]);
-      const payloadB = this.buildGroupPayload(this.groupForms[1]);
+      const payloadA = reuse === true ? this.appliedGroups.A : this.buildGroupPayload(this.groupForms[0]);
+      const payloadB = reuse === true ? this.appliedGroups.B : this.buildGroupPayload(this.groupForms[1]);
       const seq = this.querySeq + 1;
       this.querySeq = seq;
       this.loading = true;
@@ -541,7 +551,7 @@ export default {
         const res = await this.$http.post("/stats/groupCompare", {
           groupA: payloadA,
           groupB: payloadB,
-          dimension: this.dimension,
+          dimension: reuse === true ? this.appliedDimension : this.dimension,
           limit: 10,
         });
         if (seq !== this.querySeq) return;
@@ -584,6 +594,11 @@ export default {
       } finally {
         if (seq === this.querySeq) {
           this.loading = false;
+          if (this.refreshAfterQuery && this.appliedGroups && this.result) {
+            this.refreshAfterQuery = false;
+            await this.handleQuery(true);
+            if (this.drill.visible) await this.fetchDrillCases();
+          }
         }
       }
     },
