@@ -1376,8 +1376,9 @@ export default {
 <style lang="less" scoped>
 .report-container {
   width: 100%;
-  /* 让整页大致占满视口高度（减去顶部标题栏） */
-  height: calc(100vh - 80px);
+  /* 宽屏下占满视口高度（减去顶部导航与页面边距），面板内部各自滚动 */
+  height: calc(100vh - 100px);
+  min-height: 560px;
   box-sizing: border-box;
 }
 
@@ -2135,6 +2136,135 @@ export default {
   margin-top: 2px;
   font-size: 11px;
   color: #8898c2;
+}
+/* DataV 边框内部还有一层 .border-box-content，需要让它也成为 flex 容器，
+   否则左右面板与预览框无法撑满高度（预览框只剩一小条） */
+.report-wrapper /deep/ .border-box-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.report-content {
+  min-height: 0;
+}
+.left-panel,
+.right-panel,
+.template-left,
+.template-right {
+  min-width: 0;
+  min-height: 0;
+}
+.report-header {
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.inline-inputs {
+  flex-wrap: wrap;
+}
+.inline-inputs input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.sec-body {
+  overflow-x: auto;
+}
+.summary-block {
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(9, 27, 64, 0.9);
+  border: 1px solid rgba(63, 150, 165, 0.35);
+}
+.summary-row {
+  display: flex;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #e5f1ff;
+}
+.summary-row span:first-child {
+  flex: 0 0 auto;
+  color: #8fb3d9;
+}
+.help-dialog {
+  max-width: 94vw;
+}
+
+/* 平板及以下：取消固定高度，左右面板上下排列 */
+@media (max-width: 1100px) {
+  .report-container {
+    height: auto;
+    min-height: 0;
+  }
+  .report-content {
+    flex-direction: column;
+  }
+  .left-panel,
+  .template-left {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+  .right-panel,
+  .template-right {
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+  }
+  .step-body,
+  .template-scroll,
+  .template-list {
+    overflow: visible;
+  }
+  .template-list {
+    max-height: 360px;
+    overflow: auto;
+  }
+  .preview-box {
+    min-height: 420px;
+  }
+  .preview-scroll {
+    max-height: 70vh;
+  }
+}
+
+@media (max-width: 760px) {
+  .tabs {
+    display: flex;
+    width: 100%;
+  }
+  .tab-item {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+  }
+  .left-panel,
+  .right-panel,
+  .template-left,
+  .template-right {
+    padding: 12px;
+  }
+  .step-label {
+    font-size: 12px;
+  }
+  .editor-layout {
+    flex-direction: column;
+  }
+  .editor-palette {
+    flex: 0 0 auto;
+  }
+  .editor-canvas {
+    height: auto;
+    max-height: 450px;
+  }
+  .preview-placeholder {
+    padding: 0 12px;
+  }
+  .tpl-meta {
+    flex-wrap: wrap;
+  }
 }
 </style>
 

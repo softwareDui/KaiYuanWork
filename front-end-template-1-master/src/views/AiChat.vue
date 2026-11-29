@@ -1,6 +1,7 @@
 <template>
   <div class="ai-chat-modern">
     <!-- 左侧对话列表 -->
+    <div v-if="sidebarVisible" class="sidebar-backdrop" @click="sidebarVisible = false"></div>
     <div class="sidebar-conversations" :class="{ hidden: !sidebarVisible }">
       <div class="sidebar-header">
         <h3>对话历史</h3>
@@ -189,7 +190,8 @@ export default {
       wsConnected: false,
       editingId: null,
       editingTitle: '',
-      sidebarVisible: true,
+      // 窄屏默认收起对话列表，把空间留给聊天区
+      sidebarVisible: typeof window === 'undefined' || window.innerWidth > 768,
       // 发送时锁定会话，避免回答落到切换后的会话里
       pendingConversationId: null,
       hasConnectedBefore: false,
@@ -208,6 +210,10 @@ export default {
   },
   
   mounted() {
+    // 聊天区高度 = 视口剩余高度，保证输入框始终在首屏内，只让消息区滚动
+    this.fitHeight();
+    window.addEventListener('resize', this.fitHeight);
+    this.fitTimer = setTimeout(this.fitHeight, 300);
     this.loadConversations();
     this.connectWebSocket();
     
@@ -218,12 +224,24 @@ export default {
   },
   
   beforeDestroy() {
+    window.removeEventListener('resize', this.fitHeight);
+    clearTimeout(this.fitTimer);
     if (this.socket) {
       this.socket.disconnect();
     }
   },
   
   methods: {
+    isNarrow() {
+      return window.innerWidth <= 768;
+    },
+    fitHeight() {
+      const el = this.$el;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const h = Math.max(420, window.innerHeight - top - 16);
+      el.style.height = h + 'px';
+    },
     // 生成唯一ID
     generateId() {
       return Date.now().toString(36) + Math.random().toString(36).substr(2);
@@ -259,6 +277,8 @@ export default {
     // 切换对话
     switchConversation(id) {
       this.currentConversationId = id;
+      // 窄屏下侧栏是浮层，选中对话后自动收起
+      if (this.isNarrow()) this.sidebarVisible = false;
       this.failedMessage = '';
       // 切换对话时重置服务端上下文，避免不同话题互相污染
       if (!this.isLoading) {

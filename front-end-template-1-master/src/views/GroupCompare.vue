@@ -166,20 +166,22 @@
                   <td class="cell-category">{{ row.name }}</td>
                   <td
                     class="cell-count accent-a"
+                    :data-label="groupLabel('A') + ' 记录数'"
                     title="点击查看该组该类别病例明细"
                     @click.stop="openDrilldown('A', row.name)"
                   >
                     {{ row.countA }}
                   </td>
-                  <td class="cell-share accent-a">{{ formatShare(row.shareA) }}</td>
+                  <td class="cell-share accent-a" :data-label="groupLabel('A') + ' 占比'">{{ formatShare(row.shareA) }}</td>
                   <td
                     class="cell-count accent-b"
+                    :data-label="groupLabel('B') + ' 记录数'"
                     title="点击查看该组该类别病例明细"
                     @click.stop="openDrilldown('B', row.name)"
                   >
                     {{ row.countB }}
                   </td>
-                  <td class="cell-share accent-b">{{ formatShare(row.shareB) }}</td>
+                  <td class="cell-share accent-b" :data-label="groupLabel('B') + ' 占比'">{{ formatShare(row.shareB) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1633,6 +1635,51 @@ export default {
   .page-title {
     font-size: 20px;
   }
+}
+
+/* 手机：对比明细改为卡片（每个类别一张，A/B 两组左右并列），无需横向滑动 */
+@media (max-width: 640px) {
+  .compare-table {
+    min-width: 0;
+  }
+  .compare-table thead {
+    display: none;
+  }
+  .compare-table,
+  .compare-table tbody {
+    display: block;
+  }
+  .compare-table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(60, 110, 180, 0.25);
+  }
+  .compare-table td {
+    display: block;
+    padding: 2px 0 !important;
+    border: none !important;
+    text-align: left !important;
+  }
+  .compare-table td.cell-category {
+    grid-column: 1 / -1;
+    font-size: 14px;
+    font-weight: bold;
+  }
+  .compare-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    color: #7f9cc0;
+    font-weight: normal;
+  }
+  /* 网格顺序：A 记录数 | B 记录数 / A 占比 | B 占比 */
+  .compare-table td:nth-child(2) { order: 1; }
+  .compare-table td:nth-child(4) { order: 2; }
+  .compare-table td:nth-child(3) { order: 3; }
+  .compare-table td:nth-child(5) { order: 4; }
+  .compare-table td.cell-category { order: 0; }
 }
 </style>
 

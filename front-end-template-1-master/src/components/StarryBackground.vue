@@ -37,17 +37,20 @@ export default {
 
 
 <style>
+/* 背景固定铺满视口，不随内容宽度/滚动变化，也不会撑出滚动条 */
 #particles-js{
-  width: 99vw;
-  height: 97vh;
+  width: 100%;
+  height: 100%;
   position: absolute;
-  z-index: -1;
+  inset: 0;
 }
 #background-container{
-  width: 99vw;
-  min-height: 100vh;
-  position: absolute;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: -1;
   background: #051231;
+  overflow: hidden;
 }
 </style>

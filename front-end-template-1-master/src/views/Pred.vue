@@ -53,7 +53,7 @@
       <!-- 左侧下方：预测历史记录 -->
       <div class="section history-section left-history-section">
         <div class="section-header">
-          <dv-decoration-11 style="width: 340px; height: 56px; font-size: 14px">
+          <dv-decoration-11 class="section-deco">
             预测历史记录
           </dv-decoration-11>
         </div>
@@ -131,19 +131,16 @@
     <div class="right">
       <!-- 顶部提示 -->
       <div class="top">
-            <div class="content">
-              <div class="title">
-            <dv-decoration-11 style="width: 600px; height: 60px; font-size: 13px">
-              小贴士：仅为机器预测结果，不能替代医生诊断，如有不适请及时前往正规医院就诊
-            </dv-decoration-11>
-          </div>
+        <div class="tip-bar">
+          <span class="tip-icon">!</span>
+          <span>小贴士：仅为机器预测结果，不能替代医生诊断，如有不适请及时前往正规医院就诊</span>
         </div>
       </div>
 
       <!-- 预测结果（卡片展示） -->
       <div class="section prediction-section">
         <div class="section-header">
-          <dv-decoration-11 style="width: 320px; height: 56px; font-size: 14px">
+          <dv-decoration-11 class="section-deco">
             预测结果
           </dv-decoration-11>
         </div>
@@ -184,7 +181,7 @@
       <!-- 相似病例推荐 -->
       <div class="section similar-section">
         <div class="section-header">
-          <dv-decoration-11 style="width: 320px; height: 56px; font-size: 14px">
+          <dv-decoration-11 class="section-deco">
             相似病例推荐
           </dv-decoration-11>
         </div>
@@ -534,37 +531,43 @@ export default {
 </script>
 
 <style lang="less" scoped>
+/* 两栏自适应：宽屏左右并排，≤1100px 上下排列；不再固定 720px 和 100vh 内部滚动 */
 .pred-container {
-  display: flex;
-    width: 100%;
-  height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: clamp(16px, 2vw, 32px);
+  align-items: start;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 8px clamp(4px, 1.5vw, 24px) 24px;
   color: #ffffff;
 }
 
 .left {
-  width: 720px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: 40px;
+  padding-top: 16px;
 
   .title {
     display: flex;
     align-items: center;
     color: #26fffd;
-    font-size: 34px;
+    font-size: clamp(24px, 2.2vw, 34px);
     font-weight: bold;
 
     .logo {
-      width: 72px;
-      height: 72px;
+      width: clamp(48px, 4.5vw, 72px);
+      height: clamp(48px, 4.5vw, 72px);
       margin-right: 16px;
     }
   }
 
   .form {
-    margin-top: 24px;
-    width: 92%;
+    margin-top: 20px;
+    width: 100%;
 
     .form-group {
       display: flex;
@@ -587,10 +590,8 @@ export default {
 }
 
 .left-history-section {
-  margin-top: 12px;
-  width: 90%;
-  /* 控制整个历史记录模块的最大高度，避免超出大屏外框，同时比之前更高一些 */
-  max-height: 320px;
+  margin-top: 20px;
+  width: 100%;
 }
 
 .symptom-input {
@@ -653,67 +654,82 @@ export default {
 }
 
 .button {
-    width: 100%;
-  height: 36px;
+  width: 100%;
+  height: 40px;
   display: flex;
   justify-content: center;
   margin-top: 8px;
 }
 
-button {
-  width: 60%;
+.button button {
+  width: ~"min(60%, 360px)";
+  min-width: 180px;
   height: 100%;
   background: linear-gradient(90deg, #26fffd, #00a6ff);
   color: rgb(0, 0, 0);
-  border-radius: 18px;
+  border-radius: 20px;
   border: none;
+  font-size: 15px;
   font-weight: bold;
   letter-spacing: 2px;
-}
+  box-shadow: 0 0 14px rgba(38, 255, 253, 0.35);
+  transition: filter 0.2s, transform 0.1s;
 
-.right {
-  flex: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-  padding-top: 26px;
-  padding-right: 40px;
-  overflow-y: auto;
-
-  .top {
-    width: 90%;
-
-    .content {
-      padding: 10px 20px 0 20px;
-
-      .title {
-        display: flex;
-        justify-content: center;
-        color: #ffffff;
-        font-weight: bold;
-        font-size: 16px;
-      }
-    }
+  &:hover {
+    filter: brightness(1.1);
+  }
+  &:active {
+    transform: translateY(1px);
   }
 }
 
+.right {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding-top: 16px;
+}
+
+.tip-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(246, 189, 22, 0.5);
+  background: linear-gradient(90deg, rgba(246, 189, 22, 0.14), rgba(246, 189, 22, 0.03));
+  color: #ffe9a8;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.tip-icon {
+  flex: 0 0 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #f6bd16;
+  color: #051231;
+  font-weight: bold;
+  text-align: center;
+  line-height: 22px;
+}
+
 .section {
-  width: 88%;
-  margin-top: 26px;
-}
-
-.section + .section {
-  margin-top: 100px;
-}
-
-.similar-section {
-  margin-top: 52px;
+  width: 100%;
+  margin-top: 20px;
 }
 
 .section-header {
   display: flex;
   justify-content: flex-start;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+}
+
+.section-deco {
+  width: 320px;
+  max-width: 100%;
+  height: 52px;
+  font-size: 15px;
 }
 
 .section-box {
@@ -990,4 +1006,54 @@ button {
   font-size: 12px;
   color: #9ca3af;
   }
+
+.history-list {
+  max-height: 220px;
+  overflow: auto;
+}
+
+/* 平板及以下：上下排列 */
+@media (max-width: 1100px) {
+  .pred-container {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 手机：表单标签置于输入框上方，历史表格可在框内横滑 */
+@media (max-width: 640px) {
+  .left .form .form-group {
+    flex-direction: column;
+    gap: 6px;
+
+    .form-label {
+      margin-right: 0;
+      padding-top: 0;
+    }
+    .form-control {
+      width: 100%;
+    }
+  }
+  .smart-tips {
+    margin-left: 0;
+    max-width: 100%;
+  }
+  .history-header,
+  .history-row {
+    min-width: 520px;
+  }
+  .compare-content {
+    flex-direction: column;
+  }
+  .similar-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .similar-meta span {
+    display: inline-block;
+  }
+  .section-box {
+    padding: 12px;
+  }
+}
 </style>

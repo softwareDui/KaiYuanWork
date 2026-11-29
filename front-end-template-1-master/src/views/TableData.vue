@@ -42,7 +42,6 @@
         <!-- 紧跟其后：数据表格（仅自动滚动，无分页），高度固定，确保边框完全包裹表格 -->
         <dv-border-box-13
           class="section section-table"
-          :style="{ height: '520px' }"
         >
           <div class="section-inner section-table-inner">
             <div class="section-title">数据表格</div>
@@ -60,6 +59,14 @@
                   @scroll="handleTableScroll"
                 >
                   <table class="data-table">
+                    <colgroup>
+                      <col style="width: 52px" />
+                      <col
+                        v-for="(header, hIndex) in config.header"
+                        :key="'c' + hIndex"
+                        :style="{ width: columnWidths[hIndex] || 'auto' }"
+                      />
+                    </colgroup>
                     <thead>
                       <tr>
                         <th>序号</th>
@@ -72,17 +79,30 @@
                       </tr>
                     </thead>
                     <tbody>
+                      <!-- 后端每行末尾还带有若干内部字段（无表头），只取与表头对应的列，避免多出无标题列撑宽表格 -->
                       <tr
                         v-for="(row, rIndex) in scrollData"
                         :key="rIndex"
                       >
                         <td>{{ rIndex + 1 }}</td>
                         <td
-                          v-for="(cell, cIndex) in row"
+                          v-for="(cell, cIndex) in visibleCells(row)"
                           :key="cIndex"
-                          :class="{ 'table-link-cell': cIndex === 8 }"
+                          :class="{
+                            'table-link-cell': cIndex === 8,
+                            'table-desc-cell': cIndex === 4,
+                          }"
+                          :title="cIndex === 4 || cIndex === 8 ? cell : null"
                         >
-                          {{ cell }}
+                          <a
+                            v-if="cIndex === 8 && cell"
+                            :href="cell"
+                            target="_blank"
+                            rel="noopener"
+                            class="table-link"
+                          >查看原文</a>
+                          <span v-else-if="cIndex === 4" class="clamp-2">{{ cell }}</span>
+                          <template v-else>{{ cell }}</template>
                         </td>
                       </tr>
                     </tbody>
@@ -124,12 +144,12 @@
                   :key="source.id"
                   class="source-table-row"
                 >
-                  <div class="col col-index">
+                  <div class="col col-index" data-label="#">
                     {{ (currentPage - 1) * pageSize + index + 1 }}
                   </div>
-                  <div class="col col-name">{{ source.name }}</div>
-                  <div class="col col-type">{{ source.type }}</div>
-                  <div class="col col-status">
+                  <div class="col col-name" data-label="数据源">{{ source.name }}</div>
+                  <div class="col col-type" data-label="类型">{{ source.type }}</div>
+                  <div class="col col-status" data-label="状态">
                     <span
                       :class="[
                         'status-dot',
@@ -149,16 +169,16 @@
                     <span v-else-if="runInfo(source).state === 'error'">上次失败</span>
                     <span v-else>已启用</span>
                   </div>
-                  <div class="col col-update">
+                  <div class="col col-update" data-label="检查/变更">
                     <div>{{ runInfo(source).lastCheck || "尚无检查记录" }}</div>
                     <div>{{ runInfo(source).lastChange || "尚无变更记录" }}</div>
                   </div>
-                  <div class="col col-desc">
+                  <div class="col col-desc" data-label="进度/计划">
                     <div v-if="isRunningSource(source)">正在处理第 {{ runInfo(source).page || 1 }} 页</div>
                     <div v-else>{{ runInfo(source).message || source.desc }}</div>
                     <div v-if="runInfo(source).nextDue">实时计划 {{ runInfo(source).nextDue }}</div>
                   </div>
-                  <div class="col col-actions">
+                  <div class="col col-actions" data-label="操作">
                     <button
                       class="btn btn-xs"
                       :class="source.enabled ? 'btn-danger' : 'btn-primary'"
@@ -219,7 +239,6 @@
             <!-- 数据导入导出，与数据源管理等高 -->
             <dv-border-box-8
               class="section section-import-export"
-              :style="{ height: '280px' }"
             >
               <div class="section-inner">
                 <div class="section-title">数据导入导出</div>
@@ -304,10 +323,11 @@
                         {{ version.name }}（V{{ version.version }}）
                       </div>
                       <button
-                        class="btn btn-outline btn-xs"
+                        class="btn btn-outline btn-xs btn-warn"
+                        :disabled="rollingBackId !== null"
                         @click="rollbackVersion(version)"
                       >
-                        回滚到此版本
+                        {{ rollingBackId === version.id ? "回滚中…" : "回滚到此版本" }}
                       </button>
                     </div>
                     <div class="version-meta-row">
@@ -357,6 +377,8 @@ export default {
   components: { CollectionSettings },
   data() {
     return {
+      // 正在回滚的版本 ID，防止重复点击
+      rollingBackId: null,
       // 原有数据表格配置（作为第 7 部分保留）
       config: {
         header: [],
@@ -424,6 +446,10 @@ export default {
     scrollData() {
       return this.config.data || [];
     },
+    // 与 config.header 一一对应的列宽（序号列单独设置）
+    columnWidths() {
+      return ["90px", "56px", "56px", "68px", "auto", "80px", "130px", "100px", "82px", "60px", "60px", "84px", "80px"];
+    },
     qualitySummaryText() {
       if (!this.quality || !this.quality.fields) return "";
       return this.quality.fields
@@ -445,6 +471,9 @@ export default {
       });
     },
     runInfo(source) { return this.runStatus[source.code] || {}; },
+    visibleCells(row) {
+      return (row || []).slice(0, this.config.header.length);
+    },
     async refreshCases() {
       await Promise.all([this.getTableList(), this.fetchStatistics(), this.fetchDataSources(),
                         this.fetchVersions(), this.fetchQuality()]);
@@ -461,7 +490,7 @@ export default {
         "描述",
         "求诊医生",
         "求诊医院",
-        "类型求诊科室",
+        "求诊科室",
         "详情链接",
         "身高",
         "体重",
@@ -637,7 +666,26 @@ export default {
       }
     },
     async rollbackVersion(version) {
-      if (!version || !version.id) return;
+      if (!version || !version.id || this.rollingBackId) return;
+      // 回滚会覆盖当前数据，必须二次确认
+      try {
+        await this.$confirm(
+          `确定将数据回滚到「${version.name}（V${version.version}）」吗？\n` +
+            `变更时间：${version.time || "—"}\n回滚后，该版本之后的数据变更将被覆盖。`,
+          "确认回滚",
+          {
+            type: "warning",
+            confirmButtonText: "确认回滚",
+            cancelButtonText: "取消",
+            confirmButtonClass: "el-button--danger",
+            customClass: "rollback-confirm",
+            closeOnClickModal: false,
+          }
+        );
+      } catch (cancel) {
+        return;
+      }
+      this.rollingBackId = version.id;
       try {
         await this.$http.post(`/data/versions/${version.id}/rollback`);
         if (this.$message) {
@@ -654,6 +702,8 @@ export default {
             "回滚失败，请检查后端日志";
           this.$message.error(msg);
         }
+      } finally {
+        this.rollingBackId = null;
       }
     },
     goToPage() {
@@ -1125,6 +1175,15 @@ export default {
   border-color: #52a2e4;
 }
 
+.btn-outline.btn-warn {
+  border-color: rgba(246, 189, 22, 0.7);
+  color: #f6bd16;
+}
+
+.btn-outline.btn-warn:hover:not(:disabled) {
+  background: rgba(246, 189, 22, 0.15);
+}
+
 .btn-outline:hover {
   background: rgba(82, 162, 228, 0.2);
 }
@@ -1320,34 +1379,62 @@ export default {
 
 .table-scroll-container {
   width: 100%;
-  max-height: 420px;
-  overflow-y: auto;
+  max-height: 440px;
+  overflow: auto;
 }
 
 .data-table {
   width: 100%;
+  /* 13 列在 1100px 以上可完整显示；更窄的屏幕只在表格框内横滑，页面本身不出现横向滚动 */
+  min-width: 1100px;
   border-collapse: collapse;
   font-size: 12px;
   table-layout: fixed;
 }
 
-.data-table thead tr {
-  background: rgba(21, 61, 116, 0.9);
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #153d74;
+  color: #9fd3ff;
+  white-space: nowrap;
 }
 
 .data-table th,
 .data-table td {
-  padding: 6px 8px;
+  padding: 7px 8px;
   border-bottom: 1px solid rgba(34, 74, 129, 0.8);
   text-align: center;
   color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.data-table td.table-link-cell {
-  /* 详情链接列：允许长 URL 在单元格内自动换行，避免挤占其他列 */
-  word-break: break-all;
-  overflow-wrap: break-word;
+.data-table td.table-desc-cell {
   text-align: left;
+}
+
+.clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.5;
+}
+
+.table-link {
+  color: #52a2e4;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.table-link:hover {
+  color: #8cc8ff;
+  text-decoration: underline;
+}
+
+.data-table tbody tr:hover {
+  background: rgba(82, 162, 228, 0.18) !important;
 }
 
 .data-table tbody tr:nth-child(2n) {
@@ -1487,14 +1574,95 @@ export default {
   opacity: 0;
 }
 
-@media (max-width: 1400px) {
-  .section-statistics .stat-cards {
-    grid-template-columns: repeat(2, 1fr);
-  }
+/* 统计卡片按可用宽度自动排列 */
+.section-statistics .stat-cards {
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
 
-  .source-table-header,
+.source-table-header,
+.source-table-row {
+  grid-template-columns: 36px minmax(100px, 1.1fr) 80px 90px minmax(130px, 1.3fr) minmax(120px, 1.6fr) 150px;
+}
+
+.col {
+  min-width: 0;
+}
+
+.pagination {
+  flex-wrap: wrap;
+}
+
+/* 数据源管理与导入导出：中等宽度改为上下排列 */
+@media (max-width: 1280px) {
+  .section-row {
+    flex-direction: column;
+  }
+}
+
+/* 平板/手机：数据源表格改为卡片，每项带标签 */
+@media (max-width: 860px) {
+  .source-table-header {
+    display: none;
+  }
   .source-table-row {
-    grid-template-columns: 30px 110px 80px 80px 130px auto 150px;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 12px;
+    padding: 10px 12px;
+  }
+  .source-table-row .col::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    color: #7f9cc0;
+    margin-bottom: 2px;
+  }
+  .source-table-row .col-index {
+    display: none;
+  }
+  .source-table-row .col-name {
+    font-size: 14px;
+    font-weight: bold;
+  }
+  .source-table-row .col-desc {
+    white-space: normal;
+  }
+  .source-table-row .col-update,
+  .source-table-row .col-desc,
+  .source-table-row .col-actions {
+    grid-column: 1 / -1;
+  }
+  .source-table-row .col-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .source-table-row .col-actions::before {
+    display: none;
+  }
+  .pagination {
+    justify-content: center;
+  }
+  .modal-wrapper {
+    width: 94%;
+  }
+}
+
+@media (max-width: 560px) {
+  .version-item {
+    flex-wrap: wrap;
+  }
+  .version-time {
+    min-width: 0;
+    width: 100%;
+  }
+  .version-dot {
+    display: none;
+  }
+  .version-header-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .section-inner {
+    padding: 10px 8px;
   }
 }
 </style>

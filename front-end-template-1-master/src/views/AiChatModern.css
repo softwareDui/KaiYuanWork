@@ -1,14 +1,24 @@
 /* 现代化AI聊天界面样式 */
+/* 高度由脚本按视口剩余空间设置（原为 100vh，叠加顶部导航后输入框被挤出首屏） */
 .ai-chat-modern {
+  position: relative;
   display: flex;
-  height: 100vh;
-  background: #051231;
+  height: calc(100vh - 100px);
+  min-height: 420px;
+  background: rgba(5, 18, 49, 0.92);
+  border: 1px solid rgba(82, 162, 228, 0.3);
+  border-radius: 10px;
   overflow: hidden;
+}
+
+.sidebar-backdrop {
+  display: none;
 }
 
 /* 左侧对话列表 */
 .sidebar-conversations {
-  width: 280px;
+  width: 260px;
+  flex: 0 0 260px;
   background: rgba(10, 25, 47, 0.95);
   border-right: 1px solid rgba(82, 162, 228, 0.3);
   display: flex;
@@ -159,6 +169,7 @@
 /* 主聊天区域 */
 .main-chat-area {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -193,6 +204,13 @@
 
 .header-info {
   flex: 1;
+  min-width: 0;
+}
+
+.header-info h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-info h2 {
@@ -250,16 +268,16 @@
 
 /* 欢迎界面 */
 .welcome-screen {
-  padding: 60px 20px;
+  padding: clamp(20px, 5vh, 60px) 20px;
   text-align: center;
   max-width: 800px;
   margin: 0 auto;
 }
 
 .welcome-icon {
-  width: 120px;
-  height: 120px;
-  margin: 0 auto 30px;
+  width: clamp(72px, 12vh, 120px);
+  height: clamp(72px, 12vh, 120px);
+  margin: 0 auto clamp(14px, 3vh, 30px);
   border-radius: 50%;
   overflow: hidden;
   border: 3px solid #52a2e4;
@@ -281,9 +299,9 @@
 }
 
 .welcome-screen p {
-  color: rgba(82, 162, 228, 0.8);
-  font-size: 16px;
-  margin-bottom: 40px;
+  color: rgba(160, 200, 240, 0.85);
+  font-size: 15px;
+  margin-bottom: clamp(16px, 4vh, 40px);
 }
 
 .quick-prompts h4 {
@@ -294,14 +312,14 @@
 
 .prompt-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 15px;
-  max-width: 600px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 680px;
   margin: 0 auto;
 }
 
 .prompt-card {
-  padding: 20px 15px;
+  padding: 16px 10px;
   background: rgba(82, 162, 228, 0.05);
   border: 1px solid rgba(82, 162, 228, 0.3);
   border-radius: 10px;
@@ -400,6 +418,8 @@
 }
 
 .message-content {
+  overflow-wrap: anywhere;
+  overflow-x: auto;
   background: rgba(10, 25, 47, 0.8);
   border: 1px solid rgba(82, 162, 228, 0.2);
   border-radius: 10px;
@@ -410,6 +430,8 @@
 }
 
 .message-row.user .message-content {
+  overflow-wrap: anywhere;
+  overflow-x: auto;
   background: rgba(82, 162, 228, 0.1);
   border-color: rgba(82, 162, 228, 0.3);
 }
@@ -627,6 +649,45 @@
 
 /* 响应式设计 */
 @media (max-width: 768px) {
+  .sidebar-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 99;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .chat-header {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .header-info h2 {
+    font-size: 16px;
+  }
+  .header-subtitle {
+    display: none;
+  }
+  .chat-input-area {
+    padding: 10px 12px;
+  }
+  .input-tips span:last-child {
+    display: none;
+  }
+  .messages-container {
+    padding: 12px;
+  }
+  /* 触屏没有悬停，操作按钮常显 */
+  .conv-actions {
+    opacity: 1;
+  }
+  .message-row {
+    gap: 8px;
+  }
+  .message-avatar,
+  .message-avatar img,
+  .user-icon {
+    width: 32px;
+    height: 32px;
+  }
   .sidebar-conversations {
     position: absolute;
     z-index: 100;
@@ -640,6 +701,7 @@
   
   .sidebar-conversations.hidden {
     transform: translateX(-100%);
+    display: none;
   }
   
   .sidebar-toggle {
@@ -656,7 +718,10 @@
 }
 
 @media (max-width: 480px) {
-  .prompt-grid {
-    grid-template-columns: 1fr;
+  .prompt-card {
+    padding: 12px 8px;
+  }
+  .prompt-icon {
+    font-size: 26px;
   }
 }
