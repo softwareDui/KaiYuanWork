@@ -1,262 +1,271 @@
 <template>
-  <div class="pred-container">
-    <!-- 左侧：智能症状输入区 -->
-    <div class="left">
-        <div class="title">
-        <img src="../assets/logo.png" class="logo" alt="" />
-           病情初步预测
+  <div class="pred-page">
+    <!-- 页头：标题 + 免责声明 -->
+    <header class="page-header">
+      <div class="page-heading">
+        <img src="../assets/logo.png" class="page-logo" alt="" />
+        <div>
+          <h2 class="page-title">病情初步预测</h2>
+          <p class="page-desc">描述症状后，模型给出病种分类参考，并检索相似的真实病例</p>
         </div>
+      </div>
+      <div class="disclaimer">
+        <span class="disclaimer-icon">!</span>
+        仅为机器预测结果，不能替代医生诊断；如有不适请及时前往正规医院就诊
+      </div>
+    </header>
 
-       <div class="form">
-        <div class="form-group">
-          <div class="form-label">症状描述</div>
-          <div class="form-control">
-            <!-- 智能文本输入框：支持自由描述 + 智能提示 -->
+    <div class="pred-grid">
+      <!-- ============ 左列 ============ -->
+      <div class="col">
+        <!-- 症状输入 -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title"><span class="step">1</span>描述症状</div>
+            <div class="panel-tip">越具体越准确：部位、持续时间、伴随症状</div>
+          </div>
+
+          <div class="input-wrap" :class="{ focused: inputFocused }">
             <textarea
               v-model="formSubmit.content"
               class="symptom-input"
-              placeholder="请尽量详细地描述当前症状，例如：近一周持续发热伴咳嗽、咽痛，夜间出汗明显等。"
+              :maxlength="maxLength"
+              placeholder="例如：近一周持续发热伴咳嗽、咽痛，夜间出汗明显，体温最高 38.6℃。"
+              @focus="inputFocused = true"
+              @blur="inputFocused = false"
+              @keydown.ctrl.enter.prevent="submit"
             ></textarea>
+            <div class="input-footer">
+              <span class="hint">Ctrl + Enter 快速提交</span>
+              <span class="counter">{{ contentLength }} / {{ maxLength }}</span>
+            </div>
           </div>
-        </div>
 
-        <!-- 常见症状快捷选择 -->
-        <div class="form-group">
-          <div class="form-label">常见症状</div>
-          <div class="form-control symptom-tags">
-            <span
+          <div class="field-label">常见症状 <span>点击添加到描述</span></div>
+          <div class="symptom-tags">
+            <button
               v-for="item in symptomSuggestions"
               :key="item"
+              type="button"
               class="symptom-tag"
+              :class="{ active: hasSymptom(item) }"
               @click="appendSymptom(item)"
             >
-              {{ item }}
-            </span>
+              <span v-if="hasSymptom(item)" class="tag-check">✓</span>{{ item }}
+            </button>
           </div>
-        </div>
 
-        <!-- 根据关键字的智能建议 -->
-        <div class="smart-tips" v-if="smartTips.length">
-          <div class="smart-tips-title">智能建议</div>
-          <ul class="smart-tips-list">
-            <li v-for="(tip, index) in smartTips" :key="index">{{ tip }}</li>
-          </ul>
-        </div>
-
-        <div class="form-group button">
-          <button type="button" style="cursor: pointer" @click="submit">
-            提交预测
-          </button>
-        </div>
-       </div>
-
-      <!-- 左侧下方：预测历史记录 -->
-      <div class="section history-section left-history-section">
-        <div class="section-header">
-          <dv-decoration-11 class="section-deco">
-            预测历史记录
-          </dv-decoration-11>
-        </div>
-        <dv-border-box-9 class="section-box">
-          <div class="history-wrapper">
-            <div class="history-list">
-              <div class="history-header">
-                <span class="col-time">时间</span>
-                <span class="col-desc">症状摘要</span>
-                <span class="col-disease">预测结果</span>
-                <span class="col-confidence">置信度</span>
-                <span class="col-compare">对比</span>
-              </div>
-              <div
-                v-if="historyList.length === 0"
-                class="empty-text"
-                style="padding: 10px 0"
-              >
-                暂无历史记录，完成第一次预测后将自动生成。
-              </div>
-              <div
-                v-for="item in historyList"
-                :key="item.id"
-                class="history-row"
-                :class="{ 'history-row--active': compareIds.includes(item.id) }"
-                @click="toggleCompare(item.id)"
-              >
-                <span class="col-time">{{ item.time }}</span>
-                <span class="col-desc" :title="item.content">{{ item.briefContent }}</span>
-                <span class="col-disease">{{ item.disease }}</span>
-                <span class="col-confidence">
-                  <span v-if="item.confidence !== null">
-                    {{ (item.confidence * 100).toFixed(1) }}%
-                  </span>
-                  <span v-else>--</span>
-                </span>
-                <span class="col-compare">
-                  <span class="compare-flag">
-                    {{ compareIds.includes(item.id) ? '已选中' : '点击选择' }}
-                  </span>
-                </span>
-              </div>
+          <transition name="fade">
+            <div v-if="smartTips.length" class="smart-tips">
+              <div class="smart-tips-title">就医提示</div>
+              <ul>
+                <li v-for="(tip, index) in smartTips" :key="index">{{ tip }}</li>
+              </ul>
             </div>
+          </transition>
 
-            <!-- 简单对比分析区域 -->
-            <div class="history-compare" v-if="compareItems.length >= 1">
-              <div class="compare-title">结果对比分析（最多选择 2 条）</div>
-              <div class="compare-content">
-                <div
-                  v-for="item in compareItems"
-                  :key="item.id"
-                  class="compare-card"
-                >
-                  <div class="compare-time">{{ item.time }}</div>
-                  <div class="compare-disease">{{ item.disease }}</div>
-                  <div class="compare-confidence">
-                    置信度：
-                    <span v-if="item.confidence !== null">
-                      {{ (item.confidence * 100).toFixed(1) }}%
-                    </span>
-                    <span v-else>--</span>
-                  </div>
-                  <div class="compare-desc" :title="item.content">
-                    {{ item.briefContent }}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </dv-border-box-9>
-       </div>
-    </div>
-
-    <!-- 右侧：预测结果 / 相似病例 / 历史记录 -->
-    <div class="right">
-      <!-- 顶部提示 -->
-      <div class="top">
-        <div class="tip-bar">
-          <span class="tip-icon">!</span>
-          <span>小贴士：仅为机器预测结果，不能替代医生诊断，如有不适请及时前往正规医院就诊</span>
-        </div>
-      </div>
-
-      <!-- 预测结果（卡片展示） -->
-      <div class="section prediction-section">
-        <div class="section-header">
-          <dv-decoration-11 class="section-deco">
-            预测结果
-          </dv-decoration-11>
-        </div>
-        <dv-border-box-9 class="section-box">
-          <div class="prediction-note">
-            说明：分类得分来自在“采集病种标签”上训练的 BERT 模型，标签并非临床确诊，得分不代表患病概率，仅用于演示分类能力。
-          </div>
-          <div class="prediction-cards">
-            <div v-if="parsedPredictions.length === 0" class="empty-text">
-              暂无预测结果，请先在左侧输入症状并提交。
-            </div>
-            <div
-              v-else
-              v-for="item in parsedPredictions"
-              :key="item.id"
-              class="prediction-card"
+          <div class="actions">
+            <button
+              type="button"
+              class="btn ghost"
+              :disabled="submitting || !formSubmit.content"
+              @click="clearInput"
             >
-              <div class="prediction-card-header">
-                <span class="prediction-disease">{{ item.disease || '未知疾病' }}</span>
-                <span v-if="item.confidence !== null" class="prediction-confidence">
-                  分类得分 {{ (item.confidence * 100).toFixed(1) }}%
-                </span>
-                <span v-else class="prediction-confidence prediction-confidence--unknown">
-                  分类得分待提供
-                </span>
+              清空
+            </button>
+            <button
+              type="button"
+              class="btn primary btn-submit"
+              :disabled="submitting || !formSubmit.content.trim()"
+              @click="submit"
+            >
+              <span v-if="submitting" class="spinner"></span>
+              {{ submitting ? '模型分析中…' : '提交预测' }}
+            </button>
+          </div>
+        </section>
+
+        <!-- 预测历史 -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              预测历史
+              <span v-if="historyList.length" class="count-badge">{{ historyList.length }}</span>
+            </div>
+            <div class="panel-tip">勾选两条可对比（保存在本机浏览器）</div>
+          </div>
+
+          <div v-if="!historyList.length" class="empty-mini">
+            暂无记录，完成第一次预测后会自动保存在这里
+          </div>
+          <ul v-else class="history-list">
+            <li
+              v-for="item in historyList"
+              :key="item.id"
+              class="history-item"
+              :class="{ active: compareIds.includes(item.id) }"
+              :title="item.content"
+              @click="toggleCompare(item.id)"
+            >
+              <span class="check-box">{{ compareIds.includes(item.id) ? '✓' : '' }}</span>
+              <div class="history-main">
+                <div class="history-top">
+                  <span class="history-disease">{{ item.disease }}</span>
+                  <span class="history-score">{{ formatScore(item.confidence) }}</span>
+                </div>
+                <div class="history-desc">{{ item.briefContent }}</div>
               </div>
-              <div class="prediction-card-body">
-                <div class="prediction-label">模型建议</div>
-                <div class="prediction-advice">
-                  {{ item.advice || defaultAdviceText }}
+              <span class="history-time">{{ item.time }}</span>
+            </li>
+          </ul>
+
+          <transition name="fade">
+            <div v-if="compareItems.length" class="compare">
+              <div class="compare-title">
+                结果对比
+                <span>{{ compareItems.length === 1 ? '再选一条即可对比' : '已选 2 条' }}</span>
+              </div>
+              <div class="compare-cards">
+                <div v-for="item in compareItems" :key="item.id" class="compare-card">
+                  <div class="compare-disease">{{ item.disease }}</div>
+                  <div class="score-bar small">
+                    <i :style="{ width: scoreWidth(item.confidence) }"></i>
+                  </div>
+                  <div class="compare-meta">
+                    <span>得分 {{ formatScore(item.confidence) }}</span>
+                    <span>{{ item.time }}</span>
+                  </div>
+                  <div class="compare-desc">{{ item.content || item.briefContent }}</div>
                 </div>
               </div>
             </div>
-          </div>
-        </dv-border-box-9>
+          </transition>
+        </section>
       </div>
 
-      <!-- 相似病例推荐 -->
-      <div class="section similar-section">
-        <div class="section-header">
-          <dv-decoration-11 class="section-deco">
-            相似病例推荐
-          </dv-decoration-11>
-        </div>
-        <dv-border-box-9 class="section-box">
-          <div class="similar-note">
-            相似度为病例文本向量检索的相似程度，与上方“分类得分”不是同一指标。
+      <!-- ============ 右列 ============ -->
+      <div class="col">
+        <!-- 预测结果 -->
+        <section class="panel panel-result">
+          <div class="panel-header">
+            <div class="panel-title"><span class="step">2</span>预测结果</div>
           </div>
-          <div class="similar-list">
-            <div v-if="displaySimilarCases.length === 0" class="empty-text">
-              暂无相似病例，将在获取到预测结果后自动推荐。
-            </div>
+
+          <!-- 分析中 -->
+          <div v-if="submitting" class="state-box">
+            <div class="pulse-ring"><span></span></div>
+            <div class="state-title">模型正在分析症状描述…</div>
+            <div class="state-desc">通常需要几秒钟</div>
+          </div>
+
+          <!-- 空状态：使用引导 -->
+          <div v-else-if="!parsedPredictions.length" class="state-box">
+            <svg class="state-icon" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <rect x="12" y="8" width="40" height="48" rx="6" stroke="currentColor" stroke-width="2.5" />
+              <path d="M22 22h20M22 31h20M22 40h12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+              <circle cx="46" cy="46" r="9" fill="#051231" stroke="#29e1ff" stroke-width="2.5" />
+              <path d="M52.5 52.5l5 5" stroke="#29e1ff" stroke-width="2.5" stroke-linecap="round" />
+            </svg>
+            <div class="state-title">还没有预测结果</div>
+            <ol class="guide-steps">
+              <li><b>1</b>在左侧描述症状，或点击常见症状</li>
+              <li><b>2</b>点击「提交预测」</li>
+              <li><b>3</b>查看病种分类与相似病例</li>
+            </ol>
+          </div>
+
+          <!-- 结果 -->
+          <div v-else class="result">
             <div
-              v-else
+              v-for="(item, index) in parsedPredictions"
+              :key="item.id"
+              class="result-card"
+              :class="{ primary: index === 0 }"
+            >
+              <div class="result-label">{{ index === 0 ? '最可能的病种分类' : '其他可能' }}</div>
+              <div class="result-row">
+                <div class="result-disease">{{ item.disease || '未知' }}</div>
+                <div class="result-score">
+                  <template v-if="item.confidence !== null">
+                    <b>{{ formatScore(item.confidence) }}</b>
+                    <span>分类得分</span>
+                  </template>
+                  <span v-else class="muted">得分待提供</span>
+                </div>
+              </div>
+              <div v-if="item.confidence !== null" class="score-bar">
+                <i :style="{ width: scoreWidth(item.confidence) }"></i>
+              </div>
+              <div class="advice">
+                <div class="advice-title">模型建议</div>
+                <p>{{ item.advice || defaultAdviceText }}</p>
+              </div>
+            </div>
+          </div>
+
+          <p class="footnote">
+            分类得分来自在"采集病种标签"上训练的 BERT 模型，标签并非临床确诊，<b>得分不代表患病概率</b>，仅用于演示分类能力。
+          </p>
+        </section>
+
+        <!-- 相似病例 -->
+        <section class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <span class="step">3</span>相似病例参考
+              <span v-if="displaySimilarCases.length" class="count-badge">{{ displaySimilarCases.length }}</span>
+            </div>
+            <div class="panel-tip">点击展开详情</div>
+          </div>
+
+          <div v-if="!displaySimilarCases.length" class="empty-mini">
+            {{ submitting ? '正在检索相似病例…' : '提交预测后，将根据症状描述检索最相似的真实病例' }}
+          </div>
+          <ul v-else class="case-list">
+            <li
               v-for="item in displaySimilarCases"
               :key="item.id"
-              class="similar-item"
-              @click="selectCase(item)"
+              class="case-item"
+              :class="{ open: selectedCase && selectedCase.id === item.id }"
             >
-              <div class="similar-item-main">
-                <div class="similar-disease">{{ item.disease }}</div>
-                <div class="similar-meta">
-                  <span>年龄：{{ item.age }}</span>
-                  <span>性别：{{ item.gender }}</span>
-                  <span>就诊时间：{{ item.visitTime }}</span>
+              <button type="button" class="case-head" @click="selectCase(item)">
+                <div class="case-main">
+                  <div class="case-title">
+                    <span class="case-disease">{{ item.disease }}</span>
+                    <span class="case-meta">{{ item.gender }} · {{ item.age }}岁 · {{ item.visitTime }}</span>
+                  </div>
+                  <div class="case-symptom">{{ item.symptoms }}</div>
                 </div>
+                <div class="case-sim">
+                  <b>{{ formatScore(item.similarity, 0) }}</b>
+                  <span>相似度</span>
+                  <div class="score-bar small green">
+                    <i :style="{ width: scoreWidth(item.similarity) }"></i>
+                  </div>
+                </div>
+                <span class="case-arrow">›</span>
+              </button>
+              <div v-if="selectedCase && selectedCase.id === item.id" class="case-detail">
+                <div class="detail-grid">
+                  <span>医院</span><span>{{ item.docHospital || '—' }}</span>
+                  <span>科室</span><span>{{ item.department || '—' }}</span>
+                  <span>医生</span><span>{{ item.docName || '—' }}</span>
+                  <span>原文</span>
+                  <span>
+                    <a v-if="item.detailUrl" :href="item.detailUrl" target="_blank" rel="noopener">查看原始问诊 ↗</a>
+                    <template v-else>—</template>
+                  </span>
+                </div>
+                <div class="detail-content">{{ item.content || item.symptoms }}</div>
               </div>
-              <div class="similar-score">
-                相似度
-                <span class="similar-score-value">{{ (item.similarity * 100).toFixed(0) }}%</span>
-              </div>
-            </div>
-            </div>
-      
-          <!-- 右侧病例详情（仅前端展示） -->
-          <div v-if="selectedCase" class="case-detail">
-            <div class="case-detail-header">
-              <span>病例详情</span>
-              <span class="case-detail-close" @click="selectedCase = null">×</span>
-            </div>
-            <div class="case-detail-body">
-              <div class="case-row">
-                <span class="case-label">疾病名称：</span>
-                <span>{{ selectedCase.disease }}</span>
-              </div>
-              <div class="case-row">
-                <span class="case-label">基本信息：</span>
-                <span>{{ selectedCase.gender }}，{{ selectedCase.age }}岁</span>
-              </div>
-              <div class="case-row">
-                <span class="case-label">就诊时间：</span>
-                <span>{{ selectedCase.visitTime }}</span>
-              </div>
-              <div class="case-row">
-                <span class="case-label">医院 / 科室：</span>
-                <span>{{ selectedCase.docHospital || '—' }} / {{ selectedCase.department || '—' }}</span>
-              </div>
-              <div class="case-row">
-                <span class="case-label">主要症状：</span>
-                <span>{{ selectedCase.symptoms }}</span>
-              </div>
-              <div class="case-row">
-                <span class="case-label">原文链接：</span>
-                <a
-                  v-if="selectedCase.detailUrl"
-                  :href="selectedCase.detailUrl"
-                  target="_blank"
-                  rel="noopener"
-                >查看原文</a>
-                <span v-else>—</span>
-              </div>
-            </div>
-          </div>
-        </dv-border-box-9>
-      </div>
+            </li>
+          </ul>
 
+          <p v-if="displaySimilarCases.length" class="footnote">
+            相似度为病例文本向量检索的相似程度，与上方"分类得分"不是同一指标。
+          </p>
+        </section>
+      </div>
     </div>
   </div>
 </template>
@@ -269,6 +278,9 @@ export default {
       formSubmit: {
         content: '',
       },
+      maxLength: 500,
+      inputFocused: false,
+      submitting: false,
       // 原始后端返回的结果字符串（兼容旧逻辑）
       resultData: '暂无信息',
       // 结构化的预测结果列表（前端使用）
@@ -304,46 +316,31 @@ export default {
     };
   },
   computed: {
+    contentLength() {
+      return (this.formSubmit.content || '').length;
+    },
     // 根据后端返回 + 本地 predictionList，生成用于展示的列表
     parsedPredictions() {
       if (this.predictionList && this.predictionList.length) {
         return this.predictionList;
       }
-
       if (!this.resultData || this.resultData === '暂无信息') {
         return [];
       }
-
       // 兼容旧后端：仅返回一个字符串结果
-      return [
-        {
-          id: 'single',
-          disease: this.resultData,
-          confidence: null,
-          advice: '',
-        },
-      ];
+      return [{ id: 'single', disease: this.resultData, confidence: null, advice: '' }];
     },
     // 智能建议：根据输入内容中的关键词实时给出文字提示
     smartTips() {
       const content = this.formSubmit.content || '';
       const tips = [];
       Object.keys(this.keywordTipsMap).forEach((key) => {
-        if (content.includes(key)) {
-          tips.push(this.keywordTipsMap[key]);
-        }
+        if (content.includes(key)) tips.push(this.keywordTipsMap[key]);
       });
-      // 去重 + 最多展示 3 条，避免过长
-      const unique = Array.from(new Set(tips));
-      return unique.slice(0, 3);
+      return Array.from(new Set(tips)).slice(0, 3);
     },
-    // 展示的相似病例列表：只使用接口返回的数据（不再使用前端硬编码示例）
     displaySimilarCases() {
-      if (this.similarCases && this.similarCases.length) {
-        return this.similarCases;
-      }
-      // 如果接口没有返回相似病例，则返回空数组，界面展示“暂无相似病例”
-      return [];
+      return this.similarCases || [];
     },
     // 历史记录中被选中的条目，用于对比展示
     compareItems() {
@@ -355,6 +352,9 @@ export default {
     this.loadHistory();
   },
   methods: {
+    hasSymptom(text) {
+      return (this.formSubmit.content || '').includes(text);
+    },
     // 追加常见症状到输入框
     appendSymptom(text) {
       if (!this.formSubmit.content) {
@@ -364,45 +364,55 @@ export default {
       if (this.formSubmit.content.includes(text)) return;
       this.formSubmit.content = `${this.formSubmit.content}，${text}`;
     },
+    clearInput() {
+      this.formSubmit.content = '';
+    },
+    // 0.9968 -> "99.7%"；空值显示 "--"
+    formatScore(value, digits = 1) {
+      if (typeof value !== 'number' || Number.isNaN(value)) return '--';
+      return `${(value * 100).toFixed(digits)}%`;
+    },
+    scoreWidth(value) {
+      if (typeof value !== 'number' || Number.isNaN(value)) return '0%';
+      return `${Math.max(0, Math.min(1, value)) * 100}%`;
+    },
 
     // 提交预测（仅调用原有接口，不做任何后端改动）
     async submit() {
-      if (!this.formSubmit.content) {
-        this.$message && this.$message.warning && this.$message.warning('请先输入症状描述');
+      if (this.submitting) return;
+      if (!this.formSubmit.content.trim()) {
+        this.$message && this.$message.warning('请先输入症状描述');
+        return;
       }
+      this.submitting = true;
+      this.selectedCase = null;
       try {
         const res = await this.$http.post('./submitModel', this.formSubmit);
         // 兼容原有字段
         this.resultData = res.data.resultData || '暂无信息';
-
-        // 尝试从返回值中读取结构化信息（如果后端已经提供）
         this.updatePredictionFromResponse(res.data);
         this.updateSimilarCasesFromResponse(res.data);
         this.appendHistoryFromResponse(res.data);
       } catch (e) {
-        // 请求失败时，仅在前端给出提示，不修改后端逻辑
         console.error('submitModel error:', e);
-        this.$message &&
-          this.$message.error &&
-          this.$message.error('预测失败，请稍后重试或检查网络连接');
+        this.$message && this.$message.error('预测失败，请稍后重试或检查网络连接');
+      } finally {
+        this.submitting = false;
       }
     },
 
     // 根据接口返回的数据更新 predictionList（前端解析，不要求后端改动）
     updatePredictionFromResponse(data = {}) {
       const list = [];
+      const pickScore = (o) =>
+        typeof o.confidence === 'number' ? o.confidence : typeof o.score === 'number' ? o.score : null;
 
       if (Array.isArray(data.predictions)) {
         data.predictions.forEach((item, index) => {
           list.push({
             id: item.id || `api-${index}`,
             disease: item.disease || item.label || this.resultData,
-            confidence:
-              typeof item.confidence === 'number'
-                ? item.confidence
-                : typeof item.score === 'number'
-                ? item.score
-                : null,
+            confidence: pickScore(item),
             advice: item.advice || '',
           });
         });
@@ -410,38 +420,37 @@ export default {
         list.push({
           id: 'single-api',
           disease: data.disease || data.label || this.resultData,
-          confidence:
-            typeof data.confidence === 'number'
-              ? data.confidence
-              : typeof data.score === 'number'
-              ? data.score
-              : null,
+          confidence: pickScore(data),
           advice: data.advice || '',
         });
       }
-
       this.predictionList = list;
     },
 
-    // 根据接口返回更新相似病例（若无则保持默认示例数据）
+    // 更新相似病例。每次提交都重置，避免沿用上一次的结果；
+    // 保留医院、科室、医生、原文链接等字段（原先被丢弃，详情里永远显示"—"）
     updateSimilarCasesFromResponse(data = {}) {
-      if (Array.isArray(data.similarCases) && data.similarCases.length) {
-        this.similarCases = data.similarCases.map((item, index) => ({
-          id: item.id || `case-${index}`,
-          disease: item.disease || item.label || '未命名病例',
-          age: item.age || '--',
-          gender: item.gender || '--',
-          visitTime: item.visitTime || item.date || '--',
-          similarity:
-            typeof item.similarity === 'number'
-              ? item.similarity
-              : typeof item.score === 'number'
-              ? item.score
-              : 0.7,
-          symptoms: item.symptoms || item.description || '—',
-          treatment: item.treatment || '—',
-        }));
-      }
+      const list = Array.isArray(data.similarCases) ? data.similarCases : [];
+      this.similarCases = list.map((item, index) => ({
+        id: item.id || `case-${index}`,
+        disease: item.disease || item.type || item.label || '未命名病例',
+        age: item.age || '--',
+        gender: item.gender || '--',
+        visitTime: item.visitTime || item.date || '--',
+        // 没有相似度时显示 "--"，不再默认填 70%
+        similarity:
+          typeof item.similarity === 'number'
+            ? item.similarity
+            : typeof item.score === 'number'
+            ? item.score
+            : null,
+        symptoms: item.symptoms || item.description || '—',
+        content: item.content || '',
+        docHospital: item.docHospital || '',
+        department: item.department || '',
+        docName: item.docName || '',
+        detailUrl: item.detailUrl || '',
+      }));
     },
 
     // 将本次预测记录存入历史（本地）
@@ -451,17 +460,13 @@ export default {
       if (!firstPrediction) return;
 
       const now = new Date();
-      const timeStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
-        2,
-        '0',
-      )}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(
-        2,
-        '0',
-      )}:${String(now.getMinutes()).padStart(2, '0').padStart(2, '0')}`;
+      const pad = (n) => String(n).padStart(2, '0');
+      const timeStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(
+        now.getHours()
+      )}:${pad(now.getMinutes())}`;
 
       const content = this.formSubmit.content || '';
-      const brief =
-        content.length > 16 ? `${content.slice(0, 16).replace(/\s+/g, '')}...` : content;
+      const brief = content.length > 24 ? `${content.slice(0, 24).replace(/\s+/g, '')}…` : content;
 
       const item = {
         id: `history-${now.getTime()}`,
@@ -485,13 +490,9 @@ export default {
       this.saveHistory();
     },
 
-    // 选中/关闭相似病例详情
+    // 展开/收起相似病例详情
     selectCase(item) {
-      if (this.selectedCase && this.selectedCase.id === item.id) {
-        this.selectedCase = null;
-      } else {
-        this.selectedCase = item;
-      }
+      this.selectedCase = this.selectedCase && this.selectedCase.id === item.id ? null : item;
     },
 
     // 选择历史记录用于对比（最多 2 条）
@@ -500,15 +501,11 @@ export default {
       if (index > -1) {
         this.compareIds.splice(index, 1);
       } else {
-        if (this.compareIds.length >= 2) {
-          // 替换最早选中的一条
-          this.compareIds.shift();
-        }
+        if (this.compareIds.length >= 2) this.compareIds.shift();
         this.compareIds.push(id);
       }
     },
 
-    // 本地存储
     saveHistory() {
       try {
         window.localStorage.setItem('pred_history', JSON.stringify(this.historyList));
@@ -519,9 +516,7 @@ export default {
     loadHistory() {
       try {
         const raw = window.localStorage.getItem('pred_history');
-        if (raw) {
-          this.historyList = JSON.parse(raw) || [];
-        }
+        if (raw) this.historyList = JSON.parse(raw) || [];
       } catch (e) {
         console.warn('loadHistory error:', e);
       }
@@ -531,529 +526,844 @@ export default {
 </script>
 
 <style lang="less" scoped>
-/* 两栏自适应：宽屏左右并排，≤1100px 上下排列；不再固定 720px 和 100vh 内部滚动 */
-.pred-container {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: clamp(16px, 2vw, 32px);
-  align-items: start;
+@cyan: #29e1ff;
+@blue: #1b67ff;
+@text: #e5f1ff;
+@text2: #9fb8d8;
+@text3: #6f88aa;
+@border: rgba(63, 150, 165, 0.45);
+
+.pred-page {
   width: 100%;
-  max-width: 1600px;
+  max-width: 1560px;
   margin: 0 auto;
-  padding: 8px clamp(4px, 1.5vw, 24px) 24px;
-  color: #ffffff;
+  padding: 4px clamp(0px, 1vw, 12px) 24px;
+  color: @text;
 }
 
-.left {
-  min-width: 0;
+/* ---------- 页头 ---------- */
+.page-header {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding-top: 16px;
-
-  .title {
-    display: flex;
-    align-items: center;
-    color: #26fffd;
-    font-size: clamp(24px, 2.2vw, 34px);
-    font-weight: bold;
-
-    .logo {
-      width: clamp(48px, 4.5vw, 72px);
-      height: clamp(48px, 4.5vw, 72px);
-      margin-right: 16px;
-    }
-  }
-
-  .form {
-    margin-top: 20px;
-    width: 100%;
-
-    .form-group {
-      display: flex;
-      align-items: flex-start;
-      margin-bottom: 16px;
-
-      .form-label {
-        min-width: 80px;
-        margin-right: 18px;
-        font-size: 16px;
-        color: #ffffff;
-        padding-top: 4px;
-      }
-
-      .form-control {
-        flex: 1;
-      }
-    }
-  }
-}
-
-.left-history-section {
-  margin-top: 20px;
-  width: 100%;
-}
-
-.symptom-input {
-  width: 100%;
-  min-height: 140px;
-  border-radius: 12px;
-  background: rgba(211, 220, 247, 0.1);
-  border: 1px solid rgba(38, 255, 253, 0.35);
-  outline: none;
-  padding: 10px 12px;
-  color: #ffffff;
-  resize: vertical;
-  font-size: 14px;
-}
-
-.symptom-tags {
-    display: flex;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px 24px;
+  margin-bottom: 16px;
 }
-
-.symptom-tag {
-  padding: 4px 10px;
-  border-radius: 12px;
-  border: 1px solid rgba(38, 255, 253, 0.4);
-  color: #26fffd;
-  cursor: pointer;
-  font-size: 12px;
-  background: rgba(0, 0, 0, 0.25);
-  transition: all 0.2s;
-
-  &:hover {
-    background: rgba(38, 255, 253, 0.16);
-  }
-}
-
-.smart-tips {
-  margin: 6px 0 12px 98px;
-  padding: 8px 12px;
-  background: rgba(0, 0, 0, 0.35);
-  border-left: 2px solid #26fffd;
-  border-radius: 4px;
-  max-width: calc(100% - 98px);
-
-  .smart-tips-title {
-    font-size: 13px;
-    color: #26fffd;
-    margin-bottom: 4px;
-  }
-
-  .smart-tips-list {
-    padding-left: 16px;
-    font-size: 12px;
-
-    li {
-      line-height: 1.5;
-      margin-bottom: 2px;
-    }
-  }
-}
-
-.button {
-  width: 100%;
-  height: 40px;
+.page-heading {
   display: flex;
-  justify-content: center;
-  margin-top: 8px;
+  align-items: center;
+  gap: 14px;
 }
-
-.button button {
-  width: ~"min(60%, 360px)";
-  min-width: 180px;
-  height: 100%;
-  background: linear-gradient(90deg, #26fffd, #00a6ff);
-  color: rgb(0, 0, 0);
-  border-radius: 20px;
-  border: none;
-  font-size: 15px;
+.page-logo {
+  width: 46px;
+  height: 46px;
+  filter: drop-shadow(0 0 8px rgba(41, 225, 255, 0.5));
+}
+.page-title {
+  margin: 0;
+  font-size: 24px;
   font-weight: bold;
   letter-spacing: 2px;
-  box-shadow: 0 0 14px rgba(38, 255, 253, 0.35);
-  transition: filter 0.2s, transform 0.1s;
-
-  &:hover {
-    filter: brightness(1.1);
-  }
-  &:active {
-    transform: translateY(1px);
-  }
+  color: #e8f4ff;
+  text-shadow: 0 0 12px rgba(41, 225, 255, 0.35);
 }
-
-.right {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  padding-top: 16px;
+.page-desc {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: @text2;
 }
-
-.tip-bar {
+.disclaimer {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-radius: 8px;
-  border: 1px solid rgba(246, 189, 22, 0.5);
-  background: linear-gradient(90deg, rgba(246, 189, 22, 0.14), rgba(246, 189, 22, 0.03));
-  color: #ffe9a8;
-  font-size: 14px;
-  line-height: 1.6;
+  gap: 8px;
+  max-width: 560px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 189, 22, 0.45);
+  background: rgba(246, 189, 22, 0.08);
+  color: #ffe4a0;
+  font-size: 13px;
+  line-height: 1.5;
 }
-.tip-icon {
-  flex: 0 0 22px;
-  height: 22px;
+.disclaimer-icon {
+  flex: 0 0 18px;
+  height: 18px;
   border-radius: 50%;
   background: #f6bd16;
   color: #051231;
+  font-size: 12px;
   font-weight: bold;
+  line-height: 18px;
   text-align: center;
-  line-height: 22px;
 }
 
-.section {
-  width: 100%;
-  margin-top: 20px;
+/* ---------- 栅格 ---------- */
+.pred-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 18px;
+  align-items: start;
 }
-
-.section-header {
-  display: flex;
-  justify-content: flex-start;
-  margin-bottom: 8px;
-}
-
-.section-deco {
-  width: 320px;
-  max-width: 100%;
-  height: 52px;
-  font-size: 15px;
-}
-
-.section-box {
-  padding: 14px 18px;
-  background: rgba(3, 7, 18, 0.7);
-  border-radius: 10px;
-  box-sizing: border-box;
-  /* 让蓝色外框与内部背景之间有明显的留白 */
-  margin-top: 4px;
-}
-
-.prediction-cards {
+.col {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 18px;
+  min-width: 0;
 }
 
-.prediction-note,
-.similar-note {
-  font-size: 12px;
-  line-height: 1.5;
-  color: #8898c2;
-  padding: 6px 10px;
-  margin-bottom: 6px;
-  border-left: 2px solid rgba(38, 255, 253, 0.35);
-  background: rgba(38, 255, 253, 0.04);
-}
+/* ---------- 面板（与分组对比页一致） ---------- */
+.panel {
+  position: relative;
+  padding: 16px 18px 18px;
+  border: 1px solid @border;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(9, 28, 58, 0.92), rgba(5, 18, 43, 0.9));
+  box-shadow: 0 0 18px rgba(41, 225, 255, 0.08), inset 0 0 26px rgba(27, 103, 255, 0.06);
 
-.prediction-card {
-  background: rgba(0, 0, 0, 0.4);
-  border-radius: 8px;
-  padding: 10px 12px;
-  border: 1px solid rgba(38, 255, 253, 0.35);
-}
-
-.prediction-card-header {
-          display: flex;
-  justify-content: space-between;
-          align-items: center;
-  margin-bottom: 6px;
-}
-
-.prediction-disease {
-            font-size: 18px;
-  font-weight: bold;
-  background: linear-gradient(to right, #26fffd, #00e9ff);
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-}
-
-.prediction-confidence {
-  font-size: 12px;
-  color: #ffe066;
-
-  &.prediction-confidence--unknown {
-    color: #9fa6b2;
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+  }
+  &::before {
+    top: -1px;
+    left: -1px;
+    border-top: 2px solid @cyan;
+    border-left: 2px solid @cyan;
+    border-top-left-radius: 10px;
+  }
+  &::after {
+    right: -1px;
+    bottom: -1px;
+    border-right: 2px solid @cyan;
+    border-bottom: 2px solid @cyan;
+    border-bottom-right-radius: 10px;
   }
 }
-
-.prediction-card-body {
-  font-size: 13px;
-}
-
-.prediction-label {
-  color: #9fa6ff;
-  margin-bottom: 2px;
-}
-
-.prediction-advice {
-  line-height: 1.6;
-}
-
-.similar-list {
+.panel-header {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+}
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: bold;
+  color: #4fd2e8;
+}
+.step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, @blue, @cyan);
+  color: #fff;
+  font-size: 12px;
+  box-shadow: 0 0 8px rgba(41, 225, 255, 0.6);
+}
+.panel-tip {
+  font-size: 12px;
+  color: @text3;
+}
+.count-badge {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(41, 225, 255, 0.15);
+  color: @cyan;
+  font-size: 12px;
+  font-weight: normal;
+  line-height: 20px;
 }
 
-.similar-item {
+/* ---------- 输入 ---------- */
+.input-wrap {
+  border-radius: 10px;
+  border: 1px solid rgba(82, 162, 228, 0.35);
+  background: rgba(3, 12, 32, 0.6);
+  transition: border-color 0.2s, box-shadow 0.2s;
+
+  &.focused {
+    border-color: @cyan;
+    box-shadow: 0 0 0 3px rgba(41, 225, 255, 0.12);
+  }
+}
+.symptom-input {
+  display: block;
+  width: 100%;
+  min-height: 150px;
+  padding: 12px 14px 4px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: @text;
+  font-size: 14px;
+  line-height: 1.7;
+  font-family: inherit;
+  resize: vertical;
+
+  &::placeholder {
+    color: #5d7699;
+  }
+}
+.input-footer {
   display: flex;
   justify-content: space-between;
+  padding: 4px 12px 8px;
+  font-size: 12px;
+  color: @text3;
+}
+.field-label {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  color: @text2;
+
+  span {
+    margin-left: 6px;
+    font-size: 12px;
+    color: @text3;
+  }
+}
+.symptom-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.symptom-tag {
+  display: inline-flex;
   align-items: center;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.45);
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(41, 225, 255, 0.35);
+  background: rgba(41, 225, 255, 0.05);
+  color: #8fe9f7;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s;
+
+  &:hover {
+    border-color: @cyan;
+    background: rgba(41, 225, 255, 0.14);
+  }
+  &.active {
+    border-color: @cyan;
+    background: rgba(41, 225, 255, 0.22);
+    color: #fff;
+  }
+}
+.tag-check {
+  font-size: 11px;
+  color: @cyan;
+}
+.smart-tips {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border-left: 3px solid #f6bd16;
+  background: rgba(246, 189, 22, 0.07);
+
+  ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #e9dcb4;
+  }
+}
+.smart-tips-title {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #f6bd16;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+/* ---------- 按钮 ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 88px;
+  height: 40px;
+  padding: 0 18px;
   border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 14px;
   cursor: pointer;
   transition: all 0.2s;
 
-  &:hover {
-    border-color: rgba(38, 255, 253, 0.7);
-    background: rgba(0, 0, 0, 0.65);
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
-}
-
-.similar-item-main {
-  .similar-disease {
-    font-size: 14px;
+  &.primary {
+    background: linear-gradient(90deg, @blue, @cyan);
+    color: #fff;
     font-weight: bold;
-    margin-bottom: 2px;
+    letter-spacing: 2px;
+    box-shadow: 0 0 14px rgba(41, 225, 255, 0.35);
+
+    &:hover:not(:disabled) {
+      box-shadow: 0 0 20px rgba(41, 225, 255, 0.6);
+    }
   }
+  &.ghost {
+    background: transparent;
+    border-color: #295a9b;
+    color: #7da5ff;
 
-  .similar-meta {
-    font-size: 12px;
-    color: #9ca3af;
-
-    span {
-      margin-right: 10px;
+    &:hover:not(:disabled) {
+      border-color: @cyan;
+      color: #d7f4ff;
+      background: rgba(41, 225, 255, 0.08);
     }
   }
 }
-
-.similar-score {
-  font-size: 12px;
-  color: #9ca3af;
-
-  .similar-score-value {
-    color: #22c55e;
-    margin-left: 4px;
+.btn-submit {
+  flex: 1;
+}
+.spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-.case-detail {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px dashed rgba(148, 163, 184, 0.6);
-  font-size: 12px;
+/* ---------- 历史 ---------- */
+.empty-mini {
+  padding: 18px 12px;
+  border-radius: 8px;
+  border: 1px dashed rgba(82, 162, 228, 0.3);
+  color: @text3;
+  font-size: 13px;
+  text-align: center;
 }
-
-.case-detail-header {
-            display: flex;
-  justify-content: space-between;
+.history-list {
+  max-height: 248px;
+  margin: 0;
+  padding: 0 2px 0 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.history-item {
+  display: flex;
   align-items: center;
-  margin-bottom: 4px;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
 
-  .case-detail-close {
-    cursor: pointer;
-    font-size: 14px;
+  & + & {
+    margin-top: 4px;
+  }
+  &:hover {
+    background: rgba(41, 225, 255, 0.06);
+  }
+  &.active {
+    border-color: rgba(41, 225, 255, 0.55);
+    background: rgba(41, 225, 255, 0.1);
+  }
+}
+.check-box {
+  flex: 0 0 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid rgba(82, 162, 228, 0.6);
+  color: @cyan;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+
+  .active & {
+    border-color: @cyan;
+    background: rgba(41, 225, 255, 0.2);
+  }
+}
+.history-main {
+  flex: 1;
+  min-width: 0;
+}
+.history-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.history-disease {
+  font-size: 14px;
+  font-weight: bold;
+  color: #fff;
+}
+.history-score {
+  font-size: 12px;
+  color: #ffd666;
+}
+.history-desc {
+  margin-top: 2px;
+  font-size: 12px;
+  color: @text3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-time {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: @text3;
+  font-variant-numeric: tabular-nums;
+}
+.compare {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(82, 162, 228, 0.3);
+}
+.compare-title {
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #4fd2e8;
+
+  span {
+    margin-left: 6px;
+    font-weight: normal;
+    color: @text3;
+  }
+}
+.compare-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.compare-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(41, 225, 255, 0.3);
+  background: rgba(3, 12, 32, 0.6);
+}
+.compare-disease {
+  margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: bold;
+}
+.compare-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 12px;
+  color: @text2;
+}
+.compare-desc {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: @text3;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- 得分条 ---------- */
+.score-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(82, 162, 228, 0.15);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, @blue, @cyan);
+    box-shadow: 0 0 8px rgba(41, 225, 255, 0.6);
+    transition: width 0.6s ease;
+  }
+  &.small {
+    height: 5px;
+  }
+  &.green i {
+    background: linear-gradient(90deg, #12a36b, #5ad8a6);
+    box-shadow: none;
   }
 }
 
-.case-detail-body {
-  .case-row {
-    margin-bottom: 2px;
+/* ---------- 结果 ---------- */
+.panel-result {
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+}
+.state-box {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 12px;
+  text-align: center;
+}
+.state-icon {
+  width: 64px;
+  height: 64px;
+  color: #3a6aa8;
+}
+.state-title {
+  font-size: 15px;
+  color: @text;
+}
+.state-desc {
+  font-size: 13px;
+  color: @text3;
+}
+.guide-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: @text2;
 
-    .case-label {
-      color: #9fa6ff;
-      margin-right: 4px;
-    }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  b {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid rgba(41, 225, 255, 0.5);
+    color: @cyan;
+    font-size: 11px;
   }
 }
+.pulse-ring {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2px solid rgba(41, 225, 255, 0.25);
 
-.history-wrapper {
+  span {
+    position: absolute;
+    inset: -2px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    border-top-color: @cyan;
+    animation: spin 1s linear infinite;
+  }
+}
+.result {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
+.result-card {
+  padding: 16px 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(82, 162, 228, 0.3);
+  background: rgba(3, 12, 32, 0.55);
 
-.history-list {
-  /* 提高可见高度，让列表在框内更“铺满”一些 */
-  max-height: 160px;
-  overflow-y: auto;
+  &.primary {
+    border-color: rgba(41, 225, 255, 0.5);
+    background: linear-gradient(135deg, rgba(27, 103, 255, 0.16), rgba(41, 225, 255, 0.06));
+  }
+}
+.result-label {
   font-size: 12px;
-  padding-right: 4px;
-  border-radius: 4px;
-  background: rgba(15, 23, 42, 0.65);
-  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.35);
+  color: @text2;
+  letter-spacing: 1px;
 }
-
-.history-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-.history-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.history-list::-webkit-scrollbar-thumb {
-  background: rgba(37, 99, 235, 0.75);
-  border-radius: 3px;
-}
-
-.history-header,
-.history-row {
-  display: grid;
-  grid-template-columns: 140px 1.4fr 0.9fr 0.6fr 70px;
-  column-gap: 6px;
-  align-items: center;
-}
-
-.history-header {
-  margin-bottom: 4px;
-  color: #9fa6ff;
-}
-
-.history-row {
-  padding: 4px 0;
-  cursor: pointer;
-  border-radius: 4px;
-
-  &:nth-child(odd) {
-    background: rgba(15, 23, 42, 0.4);
-  }
-
-  &:hover {
-    background: rgba(15, 23, 42, 0.7);
-  }
-}
-
-.history-row--active {
-  outline: 1px solid rgba(38, 255, 253, 0.7);
-}
-
-.col-desc {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.col-compare {
-  .compare-flag {
-    font-size: 11px;
-    color: #26fffd;
-  }
-}
-
-.history-compare {
-  border-top: 1px dashed rgba(148, 163, 184, 0.6);
-  padding-top: 6px;
-}
-
-.compare-title {
-  font-size: 13px;
-  color: #9fa6ff;
-  margin-bottom: 4px;
-}
-
-.compare-content {
+.result-row {
   display: flex;
-  gap: 8px;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 6px 0 10px;
+}
+.result-disease {
+  font-size: 32px;
+  font-weight: bold;
+  line-height: 1.2;
+  background: linear-gradient(90deg, #ffffff, #7ff3ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.result-score {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+
+  b {
+    font-size: 26px;
+    color: #ffd666;
+    font-variant-numeric: tabular-nums;
+  }
+  span {
+    font-size: 12px;
+    color: @text2;
+  }
+}
+.muted {
+  color: @text3;
+}
+.advice {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(5, 18, 49, 0.7);
+
+  p {
+    margin: 4px 0 0;
+    font-size: 14px;
+    line-height: 1.7;
+    color: #d6e6f8;
+  }
+}
+.advice-title {
+  font-size: 12px;
+  color: #9fa6ff;
+}
+.footnote {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: @text3;
+
+  b {
+    color: @text2;
+  }
 }
 
-.compare-card {
+/* ---------- 相似病例 ---------- */
+.case-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.case-item {
+  border-radius: 8px;
+  border: 1px solid rgba(82, 162, 228, 0.22);
+  background: rgba(3, 12, 32, 0.5);
+  transition: border-color 0.15s;
+
+  & + & {
+    margin-top: 8px;
+  }
+  &:hover,
+  &.open {
+    border-color: rgba(41, 225, 255, 0.55);
+  }
+}
+.case-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 12px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.case-main {
   flex: 1;
-  background: rgba(15, 23, 42, 0.8);
-  border-radius: 6px;
-  padding: 6px 8px;
-  border: 1px solid rgba(38, 255, 253, 0.4);
+  min-width: 0;
 }
-
-.compare-time {
-  font-size: 11px;
-  color: #9ca3af;
+.case-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
 }
-
-.compare-disease {
+.case-disease {
   font-size: 14px;
   font-weight: bold;
-  margin: 2px 0;
+  color: #fff;
 }
-
-.compare-confidence {
+.case-meta {
   font-size: 12px;
-  margin-bottom: 2px;
+  color: @text2;
 }
-
-.compare-desc {
+.case-symptom {
+  margin-top: 4px;
   font-size: 12px;
-  line-height: 1.5;
+  color: @text3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.case-sim {
+  flex: 0 0 76px;
+  text-align: right;
 
-.empty-text {
-  font-size: 12px;
-  color: #9ca3af;
+  b {
+    font-size: 16px;
+    color: #5ad8a6;
   }
+  span {
+    margin-left: 4px;
+    font-size: 11px;
+    color: @text3;
+  }
+  .score-bar {
+    margin-top: 4px;
+  }
+}
+.case-arrow {
+  flex: 0 0 auto;
+  font-size: 20px;
+  color: @text3;
+  transition: transform 0.2s;
 
-.history-list {
-  max-height: 220px;
-  overflow: auto;
+  .open & {
+    transform: rotate(90deg);
+    color: @cyan;
+  }
+}
+.case-detail {
+  padding: 0 12px 12px;
+  font-size: 13px;
+}
+.detail-grid {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px minmax(0, 1fr);
+  gap: 6px 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(5, 18, 49, 0.7);
+
+  > span:nth-child(odd) {
+    color: @text3;
+  }
+  a {
+    color: #52a2e4;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+.detail-content {
+  margin-top: 8px;
+  line-height: 1.7;
+  color: #c9dcf2;
 }
 
-/* 平板及以下：上下排列 */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.2s;
+}
+.fade-enter,
+.fade-leave-to {
+  opacity: 0;
+}
+
+/* ---------- 响应式 ---------- */
+/* 大屏（1680+）：适当放大，减少下方留白 */
+@media (min-width: 1680px) {
+  .pred-grid,
+  .col {
+    gap: 22px;
+  }
+  .panel {
+    padding: 20px 22px 22px;
+  }
+  .symptom-input {
+    min-height: 210px;
+    font-size: 15px;
+  }
+  .panel-result {
+    min-height: 360px;
+  }
+  .result-card {
+    padding: 20px 22px;
+  }
+  .result-disease {
+    font-size: 38px;
+  }
+  .result-score b {
+    font-size: 30px;
+  }
+  .case-head {
+    padding: 13px 14px;
+  }
+  .history-list {
+    max-height: 320px;
+  }
+}
+
 @media (max-width: 1100px) {
-  .pred-container {
+  .pred-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  .disclaimer {
+    max-width: none;
+    border-radius: 10px;
+  }
 }
 
-/* 手机：表单标签置于输入框上方，历史表格可在框内横滑 */
 @media (max-width: 640px) {
-  .left .form .form-group {
-    flex-direction: column;
-    gap: 6px;
-
-    .form-label {
-      margin-right: 0;
-      padding-top: 0;
-    }
-    .form-control {
-      width: 100%;
-    }
+  .page-title {
+    font-size: 20px;
   }
-  .smart-tips {
-    margin-left: 0;
-    max-width: 100%;
+  .page-logo {
+    width: 38px;
+    height: 38px;
   }
-  .history-header,
-  .history-row {
-    min-width: 520px;
+  .panel {
+    padding: 14px 12px 14px;
   }
-  .compare-content {
-    flex-direction: column;
+  .result-disease {
+    font-size: 26px;
   }
-  .similar-item {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
+  .result-score b {
+    font-size: 22px;
   }
-  .similar-meta span {
-    display: inline-block;
+  .history-time {
+    display: none;
   }
-  .section-box {
-    padding: 12px;
+  .detail-grid {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .case-sim {
+    flex-basis: 62px;
   }
 }
 </style>
