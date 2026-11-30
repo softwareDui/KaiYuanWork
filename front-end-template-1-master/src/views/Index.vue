@@ -65,8 +65,33 @@
 
             <dv-border-box-8 class="panel">
               <div class="panel-inner">
-                <div class="title">病种构成</div>
+                <div class="title">
+                  病种构成
+                  <span class="title-sub">点击病种可追踪变化</span>
+                  <button
+                    v-if="fullDiseaseStats.length"
+                    class="trace-entry-btn"
+                    @click="openChangeTrace(centerData.maxType || fullDiseaseStats[0].name, 'share')"
+                  >
+                    变化追踪 ↗
+                  </button>
+                </div>
                 <div ref="diseaseRadar" class="chart chart-radar"></div>
+                <div v-if="diseaseDeltaList.length" class="disease-delta-strip">
+                  <button
+                    v-for="item in diseaseDeltaList"
+                    :key="item.name"
+                    class="disease-delta-pill"
+                    :title="`点击追踪【${item.name}】变化`"
+                    @click="openChangeTrace(item.name, 'share')"
+                  >
+                    <span class="dd-name">{{ item.name }}</span>
+                    <span class="dd-share">{{ item.share }}%</span>
+                    <span v-if="item.deltaPp != null" :class="['dd-delta', item.deltaClass]">
+                      {{ item.deltaPp > 0 ? '+' : '' }}{{ item.deltaPp.toFixed(2) }}pp
+                    </span>
+                  </button>
+                </div>
               </div>
             </dv-border-box-8>
 
@@ -114,11 +139,29 @@
             <div class="above">
               <div class="aboveOne">
                 <div class="block">
-                  <div class="title">疾病数据信息</div>
+                  <div class="title">
+                    疾病数据信息
+                    <button
+                      v-if="tracking && tracking.currentVersion"
+                      class="version-pill-btn"
+                      :title="`计算版本 ${tracking.currentVersion.versionLabel}（${tracking.currentVersion.createdAt || ''}），点击进入变化追踪`"
+                      @click="openChangeTrace(centerData.maxType, 'count')"
+                    >
+                      {{ tracking.currentVersion.versionLabel }} · 变化追踪 ↗
+                    </button>
+                  </div>
                   <div class="kpi-grid">
-                    <div v-for="k in kpiList" :key="k.label" class="kpi-card">
+                    <div
+                      v-for="k in kpiList"
+                      :key="k.label"
+                      :class="['kpi-card', { 'kpi-card--clickable': !!k.traceTarget }]"
+                      @click="k.traceTarget && openChangeTrace(k.traceTarget, k.traceMetric)"
+                    >
                       <div class="kpi-value" :title="String(k.value)">{{ k.value === '' || k.value == null ? '—' : k.value }}</div>
-                      <div class="kpi-label">{{ k.label }}</div>
+                      <div class="kpi-label">
+                        {{ k.label }}
+                        <span v-if="k.deltaText" :class="['kpi-delta', k.deltaClass]">{{ k.deltaText }}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -214,6 +257,7 @@ export default {
         minAge: "",
       },
       overview: null,
+      tracking: null,
       pieData: [],
       fullDiseaseStats: [],
       circleData: [],
@@ -285,14 +329,63 @@ export default {
     },
     kpiList() {
       const c = this.centerData;
+      const tr = this.tracking;
+      const hasCmp = tr && tr.hasComparison;
+      let totalDeltaText = "";
+      let totalDeltaClass = "";
+      if (hasCmp && tr.totalDelta != null) {
+        const td = Number(tr.totalDelta);
+        totalDeltaText = td > 0 ? `+${td}条` : td < 0 ? `${td}条` : "持平";
+        totalDeltaClass = td > 0 ? "kd-up" : td < 0 ? "kd-down" : "kd-flat";
+      }
+      let topDeltaText = "";
+      let topDeltaClass = "";
+      if (hasCmp && c.maxType && tr.diseaseDeltas && tr.diseaseDeltas[c.maxType]) {
+        const pp = tr.diseaseDeltas[c.maxType].shareDeltaPp;
+        if (pp != null) {
+          topDeltaText = `${pp > 0 ? "+" : ""}${pp.toFixed(2)}pp`;
+          topDeltaClass = pp > 0 ? "kd-up" : pp < 0 ? "kd-down" : "kd-flat";
+        }
+      }
       return [
-        { label: "数据数量", value: c.maxNum },
-        { label: "收录最多病种", value: c.maxType },
+        {
+          label: "数据数量",
+          value: c.maxNum,
+          deltaText: totalDeltaText,
+          deltaClass: totalDeltaClass,
+          traceTarget: c.maxType || (this.fullDiseaseStats[0] && this.fullDiseaseStats[0].name) || "",
+          traceMetric: "count",
+        },
+        {
+          label: "收录最多病种",
+          value: c.maxType,
+          deltaText: topDeltaText,
+          deltaClass: topDeltaClass,
+          traceTarget: c.maxType || "",
+          traceMetric: "share",
+        },
         { label: "收录最多科室", value: c.maxDep },
         { label: "最大患者年龄", value: c.maxAge },
         { label: "最小患者年龄", value: c.minAge },
         { label: "收录最多医院", value: c.maxHos },
       ];
+    },
+    diseaseDeltaList() {
+      const items = this.overview && this.overview.disease && this.overview.disease.items;
+      if (!items || !items.length) return [];
+      const tr = this.tracking;
+      const deltas = (tr && tr.diseaseDeltas) || {};
+      const hasCmp = !!(tr && tr.hasComparison);
+      return items.slice(0, 7).map((it) => {
+        const d = deltas[it.name];
+        const pp = hasCmp && d && d.shareDeltaPp != null ? Number(d.shareDeltaPp) : null;
+        return {
+          name: it.name,
+          share: it.share != null ? Number(it.share).toFixed(1) : "0.0",
+          deltaPp: pp,
+          deltaClass: pp > 0 ? "dd-up" : pp < 0 ? "dd-down" : "dd-flat",
+        };
+      });
     },
   },
   methods: {
@@ -362,9 +455,39 @@ export default {
       this.isFullscreen = !!document.fullscreenElement;
     },
 
+    openChangeTrace(targetDisease, metric = "share") {
+      const query = {
+        target: targetDisease || this.centerData.maxType || "",
+        metric,
+      };
+      if (this.tracking && this.tracking.currentVersion) {
+        query.to = this.tracking.currentVersion.id;
+        if (this.tracking.previousVersion) {
+          query.from = this.tracking.previousVersion.id;
+        }
+      }
+      if (this.filters.age.length) query.f_age = this.filters.age.join(",");
+      if (this.filters.gender.length) query.f_gender = this.filters.gender.join(",");
+      if (this.filters.disease.length) query.f_disease = this.filters.disease.join(",");
+      if (this.filters.time.length) query.f_time = this.filters.time.join(",");
+      this.$router.push({ path: "/change-trace", query });
+    },
+    restoreFiltersFromRoute() {
+      const q = this.$route.query || {};
+      const split = (val) => (val ? String(val).split(",").filter(Boolean) : []);
+      if (q.f_age || q.f_gender || q.f_disease || q.f_time) {
+        this.filters = {
+          age: split(q.f_age),
+          gender: split(q.f_gender),
+          disease: split(q.f_disease),
+          time: split(q.f_time),
+        };
+      }
+    },
     // ---------------- 数据 ----------------
     applyOverview(overview, casesList) {
       this.overview = overview;
+      this.tracking = (overview && overview.tracking) || null;
       this.casesData = casesList || [];
       const kpi = overview.kpi || {};
       const nz = (v) => (v === null || v === undefined ? "" : v);
@@ -624,6 +747,10 @@ export default {
         },
         true
       );
+      chart.off("click");
+      chart.on("click", (p) => {
+        if (p && p.name) this.openChangeTrace(p.name, "share");
+      });
       return true;
     },
     // 科室：前 N 名横向条形图（原多层同心圆图例错位、且只能看到 5 个科室）
@@ -725,6 +852,10 @@ export default {
         },
         true
       );
+      chart.off("click");
+      chart.on("click", (p) => {
+        if (p && p.name) this.openChangeTrace(p.name, "share");
+      });
       return true;
     },
     renderBody() {
@@ -845,6 +976,7 @@ export default {
   },
   created() {
     this.charts = {};
+    this.restoreFiltersFromRoute();
   },
   mounted() {
     if (window.ResizeObserver) {
@@ -1177,6 +1309,90 @@ export default {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.kpi-card--clickable {
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  &:hover {
+    border-color: rgba(38, 255, 253, 0.85);
+    box-shadow: 0 0 12px rgba(38, 255, 253, 0.22);
+  }
+}
+.kpi-delta {
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.kd-up {
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+}
+.kd-down {
+  background: rgba(255, 107, 129, 0.18);
+  color: #ff8598;
+}
+.kd-flat {
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+.trace-entry-btn,
+.version-pill-btn {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(38, 255, 253, 0.45);
+  background: rgba(38, 255, 253, 0.1);
+  color: #7ef9f7;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  letter-spacing: 0;
+  transition: all 0.2s;
+  &:hover {
+    background: rgba(38, 255, 253, 0.24);
+    color: #fff;
+  }
+}
+.disease-delta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.disease-delta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(82, 162, 228, 0.35);
+  background: rgba(8, 25, 60, 0.72);
+  color: #d7e9ff;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+  &:hover {
+    border-color: #26fffd;
+    background: rgba(27, 103, 255, 0.25);
+  }
+}
+.dd-share {
+  color: #26fffd;
+  font-weight: 600;
+}
+.dd-delta {
+  font-weight: 600;
+}
+.dd-up {
+  color: #4ade80;
+}
+.dd-down {
+  color: #ff8598;
+}
+.dd-flat {
+  color: #94a3b8;
 }
 
 /* ---------- 性别 ---------- */

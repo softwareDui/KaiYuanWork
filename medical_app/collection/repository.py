@@ -1,6 +1,7 @@
 """病例身份、栏目关联与按页事务。调用方在同一事务提交批次进度。"""
 from datetime import datetime
 
+from medical_app.tracking.recorder import extract_stat_payload
 from scripts.migrate_v2 import content_hash
 from .haodf import canonical, fingerprint, identity
 
@@ -46,7 +47,8 @@ def fetch_details(source, conn, code, listing, revisit=False):
             for key, fields, digest, check in work]
 
 
-def save_case(cur, code, key, fields, digest, detail):
+def save_case_tracked(cur, code, key, fields, digest, detail):
+    """保存或更新单条病例并返回 (状态, 变更事件字典或 None)。"""
     url = canonical(key)
     cur.execute("INSERT IGNORE INTO crawl_links(source_key) VALUES (%s)", (key,))
     cur.execute("SELECT source_key FROM crawl_links WHERE source_key=%s FOR UPDATE", (key,))
@@ -55,7 +57,8 @@ def save_case(cur, code, key, fields, digest, detail):
     path = url.split('/bingcheng/')[1]
     aliases = [f'{scheme}://{host}/bingcheng/{path}' for scheme in ('http','https')
                for host in ('www.haodf.com','haodf.com')]
-    cur.execute("""SELECT id,gender,age,time,content,docName,docHospital,department,detailUrl
+    cur.execute("""SELECT id,gender,age,time,content,docName,docHospital,department,detailUrl,
+        type,height,weight,illDuration,allergy,published_at,year_known,source,is_mock,case_uid
         FROM cases WHERE is_mock=0 AND
         TRIM(TRAILING '/' FROM SUBSTRING_INDEX(SUBSTRING_INDEX(detailUrl,'?',1),'#',1))
         IN (%s,%s,%s,%s) FOR UPDATE""", aliases)
@@ -66,10 +69,10 @@ def save_case(cur, code, key, fields, digest, detail):
         (key, code, digest, bool(detail)))
     cur.execute("UPDATE crawl_links SET review_needed=%s WHERE source_key=%s",(len(rows)>1,key))
     if len(rows) > 1:
-        return 'review_count'
+        return 'review_count', None
     if not rows and not fields:
         cur.execute("DELETE FROM crawl_memberships WHERE source_key=%s AND code=%s",(key,code))
-        return 'unchanged'
+        return 'unchanged', None
     old = dict(zip(FIELDS, rows[0][1:8])) if rows else {}
     values = {}
     for name in FIELDS:
@@ -78,9 +81,9 @@ def save_case(cur, code, key, fields, digest, detail):
             raw = detail or old.get(name) or raw
         values[name] = raw[:2000 if name == 'content' else 255] if raw and raw not in ('未知','无描述') else old.get(name)
     if rows and values == old:
-        return 'unchanged'
+        return 'unchanged', None
     if not values['content']:
-        return 'failed'
+        return 'failed', None
     visit_date = None
     for fmt in ('%Y-%m-%d','%Y/%m/%d','%Y.%m.%d'):
         try:
@@ -89,16 +92,84 @@ def save_case(cur, code, key, fields, digest, detail):
         except ValueError:
             pass
     params = [values[name] for name in FIELDS]
-    saved_url = rows[0][-1] if rows else url
+    saved_url = rows[0][8] if rows else url
     params.extend((content_hash(saved_url,values['content']),visit_date))
     if rows:
+        existing_row = rows[0]
+        existing_uid = existing_row[18] or key
+        before_record = {
+            'type': existing_row[9],
+            'gender': existing_row[1],
+            'age': existing_row[2],
+            'time': existing_row[3],
+            'department': existing_row[7],
+            'docHospital': existing_row[6],
+            'height': existing_row[10],
+            'weight': existing_row[11],
+            'illDuration': existing_row[12],
+            'allergy': existing_row[13],
+            'published_at': existing_row[14],
+            'year_known': existing_row[15],
+            'source': existing_row[16],
+            'is_mock': existing_row[17],
+        }
         cur.execute("""UPDATE cases SET gender=%s,age=%s,time=%s,content=%s,docName=%s,
             docHospital=%s,department=%s,content_hash=%s,published_at=COALESCE(%s,published_at),
-            year_known=IF(published_at IS NULL,year_known,1),crawled_at=NOW() WHERE id=%s""",
-            (*params, rows[0][0]))
-        return 'updated'
+            year_known=IF(published_at IS NULL,year_known,1),
+            case_uid=COALESCE(case_uid,%s),crawled_at=NOW() WHERE id=%s""",
+            (*params, existing_uid, existing_row[0]))
+        after_published = visit_date or existing_row[14]
+        after_year_known = 1 if after_published is not None else int(existing_row[15] or 0)
+        after_record = {
+            **before_record,
+            'gender': values['gender'],
+            'age': values['age'],
+            'time': values['time'],
+            'department': values['department'],
+            'docHospital': values['docHospital'],
+            'published_at': after_published,
+            'year_known': after_year_known,
+        }
+        return 'updated', {
+            'case_uid': existing_uid,
+            'change_type': 'update',
+            'existed_before': True,
+            'existed_after': True,
+            'before': extract_stat_payload(before_record),
+            'after': extract_stat_payload(after_record),
+        }
+
+    year_known = 1 if visit_date else 0
     cur.execute("""INSERT INTO cases(gender,age,time,content,docName,docHospital,department,
-        content_hash,published_at,year_known,type,detailUrl,source,is_mock,crawled_at)
-        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'haodf',0,NOW())""",
-        (*params, bool(visit_date), code, url))
-    return 'inserted'
+        content_hash,published_at,year_known,type,detailUrl,case_uid,source,is_mock,crawled_at)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'haodf',0,NOW())""",
+        (*params, bool(visit_date), code, url, key))
+    after_record = {
+        'type': code,
+        'gender': values['gender'],
+        'age': values['age'],
+        'time': values['time'],
+        'department': values['department'],
+        'docHospital': values['docHospital'],
+        'height': None,
+        'weight': None,
+        'illDuration': None,
+        'allergy': None,
+        'published_at': visit_date,
+        'year_known': year_known,
+        'source': 'haodf',
+        'is_mock': 0,
+    }
+    return 'inserted', {
+        'case_uid': key,
+        'change_type': 'insert',
+        'existed_before': False,
+        'existed_after': True,
+        'before': None,
+        'after': extract_stat_payload(after_record),
+    }
+
+
+def save_case(cur, code, key, fields, digest, detail):
+    status, _event = save_case_tracked(cur, code, key, fields, digest, detail)
+    return status

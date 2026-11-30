@@ -1,5 +1,6 @@
 from flask import Blueprint, jsonify, request
 
+from medical_app.tracking.engine import build_dashboard_tracking_summary
 from utils import stats as stats_service
 
 bp = Blueprint("analytics", __name__)
@@ -42,6 +43,8 @@ def getHomeData():
     """大屏总览。所有指标来自 utils.stats，避免与前端/报告口径分叉。"""
     filters = _request_filters()
     overview = stats_service.build_overview(filters)
+    tracking = build_dashboard_tracking_summary(filters)
+    overview['tracking'] = tracking
     cases = stats_service.fetch_cases(filters)
 
     disease_items = overview['disease']['items']
@@ -53,6 +56,7 @@ def getHomeData():
         'data': {
             # —— 新结构（推荐使用）——
             'overview': overview,
+            'tracking': tracking,
             # —— 兼容旧字段 ——
             'pieData': overview['age']['bins'],
             'configOne': disease_items[:6],
@@ -81,7 +85,9 @@ def getHomeData():
 def stats_overview():
     """统一口径的总览统计，供大屏与外部核对使用。"""
     try:
-        data = stats_service.build_overview(_request_filters())
+        filters = _request_filters()
+        data = stats_service.build_overview(filters)
+        data['tracking'] = build_dashboard_tracking_summary(filters)
         return jsonify({'message': 'success', 'code': 200, 'data': data})
     except Exception as e:
         print("总览统计接口异常：", e)

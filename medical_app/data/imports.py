@@ -4,6 +4,13 @@ import os
 from datetime import datetime
 
 import pandas as pd
+from medical_app.collection.haodf import identity
+from medical_app.tracking.recorder import (
+    build_deterministic_uid,
+    create_operation,
+    extract_stat_payload,
+    record_case_events,
+)
 from utils import stats as stats_service
 from utils.db_config import get_db_connection
 from .snapshots import create_version_with_snapshot
@@ -103,6 +110,7 @@ def analyze_import(df):
                 'published_at': published_at,
                 'year_known': year_known,
                 'content_hash': row_hash,
+                'case_uid': identity(url) or build_deterministic_uid(url, content, rowno),
             })
 
         if reasons:
@@ -117,9 +125,8 @@ def analyze_import(df):
     return {'counts': counts, 'accepted': accepted, 'problems': problems}
 
 
-
 def save_import_batch(filename, analysis):
-    """在同一事务内写入病例、快照和批次摘要。"""
+    """在同一事务内写入病例、批次、来源操作、快照和逐条变更事件。"""
     counts = analysis['counts']
     accepted = analysis['accepted']
 
@@ -132,44 +139,82 @@ def save_import_batch(filename, analysis):
                 "INSERT INTO cases (type, gender, age, time, content, "
                 "docName, docHospital, department, detailUrl, height, weight, "
                 "illDuration, allergy, published_at, year_known, source, is_mock, "
-                "content_hash, crawled_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                "content_hash, case_uid, crawled_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
             )
+            now = datetime.now()
             payload = []
-            for item in accepted:
+            events = []
+            for idx, item in enumerate(accepted, start=1):
+                uid = item.get('case_uid') or f"imp:{item['content_hash'][:16]}:{idx}"
                 payload.append(
                     item['values'] + (
                         item['published_at'], item['year_known'], 'import', 0,
-                        item['content_hash'], datetime.now(),
+                        item['content_hash'], uid, now,
                     )
                 )
+                row_dict = dict(zip(TEMPLATE_COLUMNS, item['values']))
+                row_dict.update({
+                    'published_at': item['published_at'],
+                    'year_known': item['year_known'],
+                    'source': 'import',
+                    'is_mock': 0,
+                })
+                events.append({
+                    'case_uid': uid,
+                    'change_type': 'insert',
+                    'existed_before': False,
+                    'existed_after': True,
+                    'before': None,
+                    'after': extract_stat_payload(row_dict),
+                })
             cursor.executemany(sql, payload)
             inserted = cursor.rowcount or len(payload)
 
-            create_version_with_snapshot(
-                conn,
-                action='import',
-                description=(
-                    f"文件 {filename} 导入：读取 {counts['read']} 条，"
-                    f"新增 {inserted} 条，跳过重复 {counts['duplicateInFile'] + counts['duplicateInDb']} 条，"
-                    f"无效 {counts['invalid']} 条"
-                ),
-                operator='数据导入',
-                delta_records=inserted
-            )
-
+        dup_skipped = counts['duplicateInFile'] + counts['duplicateInDb']
         cursor.execute(
             "INSERT INTO import_batches "
             "(filename, mode, total_read, inserted, skipped_duplicate, failed, detail) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s)",
             (
                 filename, 'import', counts['read'], inserted,
-                counts['duplicateInFile'] + counts['duplicateInDb'],
+                dup_skipped,
                 counts['invalid'],
                 json.dumps(counts, ensure_ascii=False),
             )
         )
         batch_id = cursor.lastrowid
+
+        if accepted:
+            op_id = create_operation(
+                cursor,
+                op_type='import',
+                trigger_mode='file_upload',
+                source_code=filename,
+                import_batch_id=batch_id,
+                operator='数据导入',
+                checked_count=counts['read'],
+                unchanged_count=dup_skipped,
+                inserted_count=inserted,
+            )
+            version_id = create_version_with_snapshot(
+                conn,
+                action='import',
+                description=(
+                    f"文件 {filename} 导入：读取 {counts['read']} 条，"
+                    f"新增 {inserted} 条，跳过重复 {dup_skipped} 条，"
+                    f"无效 {counts['invalid']} 条"
+                ),
+                operator='数据导入',
+                delta_records=inserted,
+                operation_id=op_id,
+                checked_count=counts['read'],
+                unchanged_count=dup_skipped,
+                inserted_count=inserted,
+                snapshot_schema_ver=2,
+            )
+            record_case_events(cursor, version_id, op_id, events)
+
         conn.commit()
     except Exception:
         conn.rollback()

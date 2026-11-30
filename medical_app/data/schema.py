@@ -95,6 +95,9 @@ def ensure_data_management_tables(disease_types):
                 )
 
         conn.commit()
+
+        from medical_app.tracking.schema import ensure_tracking_schema
+        ensure_tracking_schema(conn)
     except Exception as e:
         print(f"[System] 初始化数据管理表失败: {e}")
         if conn:

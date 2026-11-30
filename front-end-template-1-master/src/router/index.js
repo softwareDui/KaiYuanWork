@@ -6,6 +6,7 @@ import TableData from '../views/TableData.vue'
 import Report from '../views/Report.vue'
 import AiChat from '../views/AiChat.vue'
 import GroupCompare from '../views/GroupCompare.vue'
+import DataChangeTrace from '../views/DataChangeTrace.vue'
 
 Vue.use(VueRouter)
 
@@ -43,6 +44,12 @@ const routes = [{
     name: 'GroupCompare',
     component: GroupCompare,
     meta: { name: "分组对比" }
+},
+{
+    path: '/change-trace',
+    name: 'DataChangeTrace',
+    component: DataChangeTrace,
+    meta: { name: "变化追踪" }
 }]
 
 const router = new VueRouter({
