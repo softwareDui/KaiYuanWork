@@ -39,23 +39,45 @@ class ChatService:
     def __init__(self, repository, gateway, model):
         self.repository, self.gateway, self.model = repository, gateway, model
 
-    def answer(self, owner, conversation_id, request_id, question):
-        conversation, cached = self.repository.begin(owner, conversation_id, request_id, question)
+    def answer(self, owner, conversation_id, request_id, question, reply_to=None, entry_context=None):
+        conversation, cached = self.repository.begin(owner, conversation_id, request_id, question, reply_to, entry_context)
         if cached is not None:
             return cached
         try:
             history = self.repository.get(owner, conversation_id)['messages']
             context = deepcopy(conversation['context'])
+            evidence = []
+            if entry_context is not None:
+                context = self.gateway.query('/assistant/contexts', entry_context)
+            if reply_to is not None:
+                reference = self.repository.reference(owner, conversation_id, reply_to)
+                # 旧卡片之后的其他分析不属于这次追问的语境。
+                anchor = next((i for i, item in enumerate(history)
+                               if item.get('role') == 'assistant' and item.get('requestId') == reply_to['requestId']), None)
+                history = history[:anchor + 1] if anchor is not None else []
+                context = reference_context(reference)
+                if reply_to.get('refreshLatest'):
+                    latest = self.gateway.query('/assistant/versions')['latestVersionId']
+                    context['versionId'] = latest
+                    if context.get('mode') == 'changes':
+                        context['toVersionId'] = latest
+            if reply_to is not None or entry_context is not None:
+                name = {'changes':'explain_changes','groups':'compare_groups'}.get(context.get('mode'),'query_statistics')
+                data, context = execute_tool(name, {}, context, self.gateway)
+                evidence.append(data)
             messages = [{'role': 'system', 'content': SYSTEM + '\n当前会话分析条件：' + json.dumps(context, ensure_ascii=False)}]
+            if reply_to is not None or entry_context is not None:
+                messages[0]['content'] += '\n本轮追问绑定到用户选中的卡片，请围绕以下已核对数据回答，不改用其他历史卡片的范围：' + json.dumps(evidence[-1], ensure_ascii=False)
             for message in history[-20:]:
                 if message.get('type') == 'error':
                     continue
                 messages.append({'role': message['role'], 'content': message['content']})
-            if not messages or messages[-1].get('content') != question:
+            if reply_to is not None or entry_context is not None:
+                messages.append({'role': 'user', 'content': '本次明确分析的对象和范围为：' + json.dumps(context, ensure_ascii=False) + '\n以下为本轮刚刚核对的数据，不要沿用其他卡片的对象和数字：' + json.dumps(evidence[-1], ensure_ascii=False) + '\n用户问题：' + question})
+            elif not messages or messages[-1].get('content') != question:
                 messages.append({'role': 'user', 'content': question})
-            evidence = []
             mode, content = 'model', None
-            remaining_calls = 5
+            remaining_calls = 5 - len(evidence)
             try:
                 for _ in range(4):
                     response = self.model.complete(messages, TOOLS)
@@ -96,3 +118,17 @@ class ChatService:
         except Exception:
             self.repository.fail(conversation_id, request_id)
             raise
+
+
+def reference_context(evidence):
+    """按被追问卡片恢复范围，仍然只更新同一会话的一份当前上下文。"""
+    context = deepcopy(evidence['context'])
+    result = evidence['result']
+    if result.get('topic') == 'changes':
+        context.update(mode='changes', topic='disease', metric=result.get('metric', 'share'))
+    elif 'groups' in result:
+        context.update(mode='groups', dimension=result['dimension'], topic=result['dimension'],
+                       groups=[{'label': g['label'], 'filters': g['filters']} for g in result['groups']])
+    else:
+        context.update(mode='statistics', topic=result['topic'])
+    return context

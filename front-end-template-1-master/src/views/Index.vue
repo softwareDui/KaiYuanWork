@@ -48,7 +48,7 @@
           <div class="filter-actions">
             <button class="filter-reset" @click="resetFilters">重置筛选</button>
             <button class="fullscreen-btn" @click="toggleFullScreen">
-              {{ isFullscreen ? '退出全屏' : '全屏展示' }}
+              {{ isFullscreen ? "退出全屏" : "全屏展示" }}
             </button>
           </div>
         </div>
@@ -69,7 +69,7 @@
                   病种构成
                   <select v-model="assistantDisease" class="assistant-disease" aria-label="要解释的病种"><option value="">全部病种</option><option v-for="item in fullDiseaseStats" :key="item.name" :value="item.name">{{ item.name }}</option></select>
                   <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('disease', assistantDisease || null)">解释这张图</button>
-                  <button v-if="tracking && tracking.hasComparison" class="trace-entry-btn" :disabled="loading" @click="askAssistant('disease', assistantDisease || centerData.maxType, true)">解释这次变化</button>
+                  <button v-if="tracking && tracking.currentVersion" class="trace-entry-btn" :disabled="loading" @click="askAssistant('disease', assistantDisease || centerData.maxType, true)">解释这次变化</button>
                   <span class="title-sub">点击病种可追踪变化</span>
                   <button
                     v-if="fullDiseaseStats.length"
@@ -81,19 +81,30 @@
                 </div>
                 <div ref="diseaseRadar" class="chart chart-radar"></div>
                 <div v-if="diseaseDeltaList.length" class="disease-delta-strip">
-                  <button
+                  <span
                     v-for="item in diseaseDeltaList"
                     :key="item.name"
-                    class="disease-delta-pill"
+                    class="disease-analysis-item"
+                    ><button
+                      class="disease-delta-pill"
                     :title="`点击追踪【${item.name}】变化`"
                     @click="openChangeTrace(item.name, 'share')"
                   >
                     <span class="dd-name">{{ item.name }}</span>
                     <span class="dd-share">{{ item.share }}%</span>
                     <span v-if="item.deltaPp != null" :class="['dd-delta', item.deltaClass]">
-                      {{ item.deltaPp > 0 ? '+' : '' }}{{ item.deltaPp.toFixed(2) }}pp
+                      {{ item.deltaPp > 0 ? "+" : ""
+                        }}{{ item.deltaPp.toFixed(2) }}pp
                     </span>
-                  </button>
+                  </button
+                    ><button
+                      class="trace-entry-btn"
+                      :disabled="loading"
+                      @click="askAssistant('disease', item.name, true)"
+                    >
+                      解释这次变化
+                    </button></span
+                  >
                 </div>
               </div>
             </dv-border-box-8>
@@ -157,14 +168,30 @@
                     <div
                       v-for="k in kpiList"
                       :key="k.label"
-                      :class="['kpi-card', { 'kpi-card--clickable': !!k.traceTarget }]"
+                      :class="['kpi-card', { 'kpi-card--clickable': !!k.traceTarget },
+                      ]"
                       @click="k.traceTarget && openChangeTrace(k.traceTarget, k.traceMetric)"
                     >
-                      <div class="kpi-value" :title="String(k.value)">{{ k.value === '' || k.value == null ? '—' : k.value }}</div>
+                      <div class="kpi-value" :title="String(k.value)">{{ k.value === "" || k.value == null ? "—" : k.value }}</div>
                       <div class="kpi-label">
                         {{ k.label }}
                         <span v-if="k.deltaText" :class="['kpi-delta', k.deltaClass]">{{ k.deltaText }}</span>
                       </div>
+                      <button
+                        v-if="k.traceTarget"
+                        class="trace-entry-btn"
+                        :disabled="loading"
+                        @click.stop="
+                          askAssistant(
+                            'disease',
+                            k.traceMetric === 'count' ? null : k.traceTarget,
+                            true,
+                            k.traceMetric
+                          )
+                        "
+                      >
+                        解释这次变化
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -236,6 +263,7 @@
 <script>
 import { observeCases } from "../api/caseUpdates";
 import { startChartAnalysis } from "../api/assistant";
+import { buildChartContext } from "../utils/assistantPresentation.mjs";
 import {
   PALETTE,
   TOOLTIP,
@@ -264,11 +292,12 @@ export default {
       },
       overview: null,
       tracking: null,
-      assistantDisease: '',
+      assistantDisease: "",
       pieData: [],
       fullDiseaseStats: [],
       circleData: [],
-      lastData: { xData: [], y1Data: [], y2Data: [], heightValid: [], weightValid: [] },
+      lastData: { xData: [], y1Data: [], y2Data: [], heightValid: [], weightValid: [],
+      },
       deptTopN: 8,
       genderRatio: { male: 0, female: 0 },
       // 前端筛选条件（多选，空数组表示“全部”）
@@ -396,16 +425,25 @@ export default {
     },
   },
   methods: {
-    async askAssistant(topic, targetDisease = null, changes = false) {
+    async askAssistant(topic, targetDisease = null, changes = false,
+      metric = "share"
+    ) {
       if (this.loading || !this.overview || !this.overview.analysisContext) return;
-      const context = JSON.parse(JSON.stringify(this.overview.analysisContext));
-      Object.assign(context, { topic, targetDisease });
-      if (changes && this.tracking && this.tracking.previousVersion) {
-        Object.assign(context, { mode:'changes', fromVersionId:this.tracking.previousVersion.id,
-          toVersionId:this.tracking.currentVersion.id, metric:'share' });
-      }
-      try { await startChartAnalysis(context, changes ? `请解释${targetDisease}这次病例构成比变化，以及相关批次的影响。` : `请分析当前${({age:'年龄分布',disease:'病种构成',gender:'性别分布',department:'科室构成',body:'身高体重'})[topic]}图表${targetDisease ? '，重点解释'+targetDisease+'的数量和占比' : ''}。`); }
-      catch(error) { this.$message.error(error.response && error.response.data.message || '读取图表数据失败，请重试'); }
+      const context = buildChartContext(this.overview, this.tracking, { topic, targetDisease,
+        changes,
+        metric,
+      });
+      const label = metric === "count" ? "病例数" : "病例构成比";
+      try { await startChartAnalysis(context, changes ? `请解释${targetDisease || "所选病例"
+              }这次${label}变化，以及相关批次的影响。` : `请分析当前${
+                {age: "年龄分布",disease: "病种构成",gender: "性别分布",department: "科室构成",body: "身高体重",
+                }[topic]}图表${targetDisease ? "，重点解释" +targetDisease+ "的数量和占比"
+                  : ""
+              }。`); }
+      catch(error) { this.$message.error(
+          (error.response && error.response.data.message) ||
+            "读取图表数据失败，请重试"
+        ); }
     },
     // ---------------- 筛选 ----------------
     applyFilters() {
@@ -492,7 +530,8 @@ export default {
     },
     restoreFiltersFromRoute() {
       const q = this.$route.query || {};
-      const split = (val) => (val ? String(val).split(",").filter(Boolean) : []);
+      const split = (val) =>
+        val ? String(val).split(",").filter(Boolean) : [];
       if (q.f_age || q.f_gender || q.f_disease || q.f_time) {
         this.filters = {
           age: split(q.f_age),
@@ -519,13 +558,18 @@ export default {
         minAge: nz(kpi.minAge),
       };
 
-      this.pieData = (overview.age.bins || []).map((i) => ({ name: i.name, value: i.value }));
-      this.fullDiseaseStats = (overview.disease.items || []).map((i) => ({ name: i.name, value: i.value }));
-      if (!this.fullDiseaseStats.some(item=>item.name===this.assistantDisease)) this.assistantDisease='';
+      this.pieData = (overview.age.bins || []).map((i) => ({ name: i.name, value: i.value,
+      }));
+      this.fullDiseaseStats = (overview.disease.items || []).map((i) => ({ name: i.name, value: i.value,
+      }));
+      if (!this.fullDiseaseStats.some(
+          (item) =>item.name===this.assistantDisease)) this.assistantDisease= "";
 
       const gItems = overview.gender.items || {};
-      this.config2 = { ...this.config2, data: gItems.male && gItems.male.length ? gItems.male : [{ name: "无", value: 0 }] };
-      this.config3 = { ...this.config3, data: gItems.female && gItems.female.length ? gItems.female : [{ name: "无", value: 0 }] };
+      this.config2 = { ...this.config2, data: gItems.male && gItems.male.length ? gItems.male : [{ name: "无", value: 0 }],
+      };
+      this.config3 = { ...this.config3, data: gItems.female && gItems.female.length ? gItems.female : [{ name: "无", value: 0 }],
+      };
 
       // ratio 后端约定为 [女, 男]
       const ratio = overview.gender.ratio || [0, 0];
@@ -558,7 +602,8 @@ export default {
       const seq = (this.homeSeq = (this.homeSeq || 0) + 1);
       this.loading = true;
       try {
-        const res = await this.$http.get("/getHomeData", { params: this.buildQueryParams() });
+        const res = await this.$http.get("/getHomeData", { params: this.buildQueryParams(),
+        });
         const data = res.data;
 
         // 疾病/时间下拉选项只取一次全量，避免筛选后选项收缩
@@ -678,7 +723,8 @@ export default {
       if (!chart || !this.pieData.length || this.ageHover) return;
       chart.dispatchAction({ type: "downplay", seriesIndex: 0 });
       this.ageIndex = ((this.ageIndex == null ? -1 : this.ageIndex) + 1) % this.pieData.length;
-      chart.dispatchAction({ type: "highlight", seriesIndex: 0, dataIndex: this.ageIndex });
+      chart.dispatchAction({ type: "highlight", seriesIndex: 0, dataIndex: this.ageIndex,
+      });
     },
     renderRadar() {
       const chart = this.getChart("diseaseRadar");
@@ -698,7 +744,8 @@ export default {
       items.forEach((it, i) => (nameIndex[it.name] = i));
       const labelRich = {};
       items.forEach((it, i) => {
-        labelRich[`d${i}`] = { color: PALETTE[i % PALETTE.length], fontSize: 12 };
+        labelRich[`d${i}`] = { color: PALETTE[i % PALETTE.length], fontSize: 12,
+        };
       });
       const radiusRatio = 0.68;
 
@@ -737,7 +784,9 @@ export default {
               const item = items[nameIndex[p.name]];
               if (!item) return "";
               const share = total ? ((item.value / total) * 100).toFixed(1) : "0.0";
-              return `<b>${item.name}</b>` + tipRow("", "记录数", `${item.value} 条`) + tipRow("", "占比", `${share}%`);
+              return (
+                `<b>${item.name}</b>` + tipRow("", "记录数", `${item.value} 条`) + tipRow("", "占比", `${share}%`)
+              );
             },
           },
           radar: {
@@ -748,7 +797,8 @@ export default {
               formatter: (name) => `{d${nameIndex[name]}|${truncate(name, 5)}}`,
               rich: labelRich,
             },
-            splitLine: { lineStyle: { color: "rgba(90, 140, 200, 0.3)", type: "dashed" } },
+            splitLine: { lineStyle: { color: "rgba(90, 140, 200, 0.3)", type: "dashed" },
+            },
             splitArea: { show: false },
             axisLine: { show: false },
           },
@@ -758,7 +808,8 @@ export default {
               name: "总览",
               silent: true,
               symbol: "none",
-              lineStyle: { color: "rgba(38, 255, 253, 0.6)", width: 1.5, type: "dashed" },
+              lineStyle: { color: "rgba(38, 255, 253, 0.6)", width: 1.5, type: "dashed",
+              },
               areaStyle: { color: "rgba(38, 255, 253, 0.08)" },
               data: [{ value: items.map((i) => i.value), name: "总览" }],
             },
@@ -787,12 +838,15 @@ export default {
           tooltip: {
             ...TOOLTIP,
             trigger: "axis",
-            axisPointer: { type: "shadow", shadowStyle: { color: "rgba(82,162,228,0.12)" } },
+            axisPointer: { type: "shadow", shadowStyle: { color: "rgba(82,162,228,0.12)" },
+            },
             formatter: (params) => {
               const p = params[0];
               const item = top[p.dataIndex];
               const share = item.share != null ? item.share : denom ? ((item.value / denom) * 100).toFixed(1) : 0;
-              return `<b>${item.name}</b>` + tipRow("", "记录数", `${item.value} 条`) + tipRow("", "占比", `${share}%`);
+              return (
+                `<b>${item.name}</b>` + tipRow("", "记录数", `${item.value} 条`) + tipRow("", "占比", `${share}%`)
+              );
             },
           },
           grid: { left: 4, right: 70, top: 4, bottom: 4, containLabel: true },
@@ -811,7 +865,8 @@ export default {
               barWidth: "56%",
               data: top.map((i) => i.value),
               showBackground: true,
-              backgroundStyle: { color: "rgba(82,162,228,0.08)", borderRadius: 6 },
+              backgroundStyle: { color: "rgba(82,162,228,0.08)", borderRadius: 6,
+              },
               itemStyle: {
                 borderRadius: 6,
                 color: new this.$echarts.graphic.LinearGradient(0, 0, 1, 0, [
@@ -865,7 +920,9 @@ export default {
               gridSize: 6,
               drawOutOfBound: false,
               layoutAnimation: true,
-              emphasis: { focus: "self", textStyle: { fontWeight: "bold", textShadowBlur: 8, textShadowColor: "#26fffd" } },
+              emphasis: { focus: "self", textStyle: { fontWeight: "bold", textShadowBlur: 8, textShadowColor: "#26fffd",
+                },
+              },
               data,
             },
           ],
@@ -889,7 +946,8 @@ export default {
           tooltip: {
             ...TOOLTIP,
             trigger: "axis",
-            axisPointer: { type: "shadow", shadowStyle: { color: "rgba(82,162,228,0.12)" } },
+            axisPointer: { type: "shadow", shadowStyle: { color: "rgba(82,162,228,0.12)" },
+            },
             formatter: (params) => {
               if (!params || !params.length) return "";
               const idx = params[0].dataIndex;
@@ -918,7 +976,8 @@ export default {
             data: d.xData,
             axisLine: AXIS_LINE,
             axisTick: { show: false },
-            axisLabel: { ...AXIS_LABEL, interval: 0, formatter: (v) => wrapLabel(v, narrow ? 3 : 5) },
+            axisLabel: { ...AXIS_LABEL, interval: 0, formatter: (v) => wrapLabel(v, narrow ? 3 : 5),
+            },
           },
           yAxis: [
             {
@@ -955,7 +1014,8 @@ export default {
                 ]),
               },
               emphasis: { itemStyle: { color: "#5ff5ff" } },
-              label: { show: !narrow, position: "top", color: "#bfe9ff", fontSize: 11 },
+              label: { show: !narrow, position: "top", color: "#bfe9ff", fontSize: 11,
+              },
               data: d.y2Data,
             },
             {
@@ -966,7 +1026,8 @@ export default {
               symbol: "circle",
               symbolSize: 8,
               lineStyle: { color: "#f6bd16", width: 2 },
-              itemStyle: { color: "#f6bd16", borderColor: "#071a3a", borderWidth: 2 },
+              itemStyle: { color: "#f6bd16", borderColor: "#071a3a", borderWidth: 2,
+              },
               data: d.y1Data,
             },
           ],
@@ -1641,5 +1702,20 @@ export default {
 </style>
 
 <style scoped>
-.assistant-disease{max-width:130px;margin-left:8px;border:1px solid #30669b;border-radius:5px;padding:3px 5px;background:#081a36;color:#7bd8ed;font-size:12px}.trace-entry-btn:disabled{opacity:.5;cursor:wait}
+.assistant-disease{max-width:130px;margin-left:8px;border:1px solid #30669b;border-radius:5px;padding:3px 5px;background:#081a36;color:#7bd8ed;font-size:12px;
+}.trace-entry-btn:disabled{opacity: 0.5;cursor:wait;
+}
+</style>
+
+<style scoped>
+.disease-analysis-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.disease-analysis-item > .trace-entry-btn {
+  margin: 0;
+  font-size: 11px;
+}
 </style>

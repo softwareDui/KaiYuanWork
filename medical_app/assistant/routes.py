@@ -84,27 +84,7 @@ def conversation_list():
     if request.method == 'GET':
         return success(conversations.list(g.assistant_owner))
     payload = body()
-    context = payload.get('context') or {}
-    if not isinstance(context, dict) or context.get('source', 'live') != 'live':
-        raise AnalysisError('INVALID_ARGUMENT', '演示数据不能带入真实数据会话')
-    allowed = {'source','topic','targetDisease','filters','versionId','latestVersionId','filterText',
-               'fromVersionId','toVersionId','mode','metric','operationKey'}
-    if set(context) - allowed:
-        raise AnalysisError('INVALID_ARGUMENT', '包含不支持的分析上下文字段')
-    if context.get('topic', 'overview') not in TOPICS or context.get('mode', 'statistics') not in ('statistics','changes'):
-        raise AnalysisError('INVALID_ARGUMENT', '分析主题或方式不正确')
-    for key, maximum in (('targetDisease',255),('operationKey',100)):
-        if context.get(key) is not None and (not isinstance(context[key],str) or len(context[key]) > maximum):
-            raise AnalysisError('INVALID_ARGUMENT', f'{key} 格式错误')
-    if context.get('mode') == 'changes' and context.get('fromVersionId') is None:
-        raise AnalysisError('INVALID_VERSION_RANGE', '变化分析需要起点版本')
-    filters = normalize_filters(context.get('filters'))
-    snapshot = analysis.snapshots.load(context.get('versionId') or context.get('toVersionId'))
-    context = {**context, **analysis.context(snapshot, filters)}
-    if context.get('fromVersionId') is not None:
-        # 使用与模型工具一致的严格版本校验，不悄悄回退。
-        evidence = analysis.changes(context)
-        context = {**context, **evidence['context'], 'mode': 'changes'}
+    context = resolve_context(payload.get('context') or {})
     conversation = conversations.create(g.assistant_owner, context)
     try:
         if payload.get('history'):
@@ -127,3 +107,32 @@ def conversation_detail(conversation_id):
     else:
         conversations.delete(g.assistant_owner, conversation_id)
     return success({'id': conversation_id})
+
+
+def resolve_context(context):
+    if not isinstance(context, dict) or context.get('source', 'live') != 'live':
+        raise AnalysisError('INVALID_ARGUMENT', '演示数据不能带入真实数据会话')
+    allowed = {'source','topic','targetDisease','filters','versionId','latestVersionId','filterText',
+               'fromVersionId','toVersionId','mode','metric','operationKey'}
+    if set(context) - allowed:
+        raise AnalysisError('INVALID_ARGUMENT', '包含不支持的分析上下文字段')
+    if context.get('topic', 'overview') not in TOPICS or context.get('mode', 'statistics') not in ('statistics','changes'):
+        raise AnalysisError('INVALID_ARGUMENT', '分析主题或方式不正确')
+    for key, maximum in (('targetDisease',255),('operationKey',100)):
+        if context.get(key) is not None and (not isinstance(context[key],str) or len(context[key]) > maximum):
+            raise AnalysisError('INVALID_ARGUMENT', f'{key} 格式错误')
+    if context.get('mode') == 'changes' and context.get('fromVersionId') is None:
+        raise AnalysisError('INVALID_VERSION_RANGE', '变化分析需要起点版本')
+    filters = normalize_filters(context.get('filters'))
+    snapshot = analysis.snapshots.load(context.get('versionId') or context.get('toVersionId'))
+    context = {**context, **analysis.context(snapshot, filters)}
+    if context.get('fromVersionId') is not None:
+        # 使用与模型工具一致的严格版本校验，不悄悄回退。
+        evidence = analysis.changes(context)
+        context = {**context, **evidence['context'], 'mode': 'changes'}
+    return context
+
+
+@bp.post('/contexts')
+def contexts():
+    return success(resolve_context(body()))

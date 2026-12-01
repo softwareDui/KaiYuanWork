@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "serve": "vue-cli-service serve",
-    "build": "vue-cli-service build"
+    "build": "vue-cli-service build",
+    "test:assistant": "node --test ../tests/assistant-ui.test.mjs"
   },
   "dependencies": {
     "@jiaminghi/data-view": "^2.10.0",

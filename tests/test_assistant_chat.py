@@ -82,5 +82,63 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(result['answerMode'], 'summary')
 
 
+    def test_card_followup_uses_referenced_scope_in_same_conversation(self):
+        repo = Mock()
+        repo.begin.return_value = ({'context': {'versionId':2,'topic':'disease','filters':{'gender':['女']}}}, None)
+        repo.get.return_value = {'messages':[{'role':'assistant','requestId':'original','content':'旧卡片范围'}, {'role':'assistant','requestId':'newer','content':'其他对象51条'}]}
+        original = {'context': {'versionId':1,'filters':{'ageMin':60}},
+                    'result':{'topic':'disease','total':4}}
+        repo.reference.return_value = deepcopy(original)
+        model = Mock()
+        model.complete.return_value = {'role':'assistant','content':'按原卡片范围解释。'}
+        ref = {'requestId':'original','evidenceIndex':0}
+        result = ChatService(repo,self.gateway,model).answer('owner','chat','followup','为什么下降了？',ref)
+        self.assertEqual(self.gateway.query.call_args.args[1]['filters'], {'ageMin':60})
+        self.assertEqual(result['context']['versionId'],1)
+        self.assertEqual(result['conversationId'],'chat')
+        self.assertEqual(repo.reference.return_value,original)
+        self.assertEqual(len(result['evidence']),1)
+        messages = model.complete.call_args.args[0]
+        self.assertFalse(any(item['content'] == '其他对象51条' for item in messages))
+        self.assertIn('ageMin',messages[-1]['content'])
+
+    def test_new_graph_scope_produces_new_evidence_without_mutating_old_scope(self):
+        repo = Mock()
+        previous = {'versionId':1,'topic':'disease','filters':{}}
+        repo.begin.return_value = ({'context':previous},None)
+        repo.get.return_value = {'messages':[]}
+        new = {'versionId':1,'topic':'disease','filters':{'ageMin':60}}
+        gateway = Mock()
+        def query(path, body=None):
+            if path == '/assistant/contexts': return deepcopy(new)
+            return {'context':deepcopy(new),'result':{'topic':'disease','total':2,'items':[]}}
+        gateway.query.side_effect = query
+        model = Mock()
+        model.complete.return_value = {'role':'assistant','content':'新的年龄筛选范围。'}
+        result = ChatService(repo,gateway,model).answer('owner','chat','new','解释这张图',entry_context=new)
+        self.assertEqual(result['context']['filters'],{'ageMin':60})
+        self.assertEqual(result['evidence'][0]['result']['total'],2)
+        self.assertEqual(previous['filters'],{})
+
+    def test_refresh_latest_keeps_original_card_range_immutable(self):
+        repo = Mock()
+        repo.begin.return_value = ({'context':{'versionId':2,'topic':'disease','filters':{}}},None)
+        repo.get.return_value = {'messages':[]}
+        original = {'context':{'source':'live','versionId':1,'fromVersionId':1,'toVersionId':1,'targetDisease':'感冒','filters':{'gender':['女']}},'result':{'topic':'changes','metric':'share'}}
+        repo.reference.return_value = deepcopy(original)
+        gateway = Mock()
+        def query(path, body=None):
+            if path == '/assistant/versions': return {'latestVersionId':3}
+            self.assertEqual((body['fromVersionId'],body['toVersionId']),(1,3))
+            return {'context':{**original['context'],'versionId':3,'toVersionId':3},'result':{'topic':'changes','narrative':'更新解释'}}
+        gateway.query.side_effect = query
+        model=Mock();model.complete.return_value={'role':'assistant','content':'更新后的解释'}
+        result=ChatService(repo,gateway,model).answer('owner','chat','new','按新版本重新解释',{'requestId':'old','evidenceIndex':0,'refreshLatest':True})
+        self.assertEqual(result['context']['toVersionId'],3)
+        self.assertEqual(result['context']['fromVersionId'],1)
+        self.assertEqual(repo.reference.return_value,original)
+        self.assertEqual(result['requestId'],'new')
+
+
 if __name__ == '__main__':
     unittest.main()

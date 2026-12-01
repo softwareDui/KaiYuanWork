@@ -1,9 +1,16 @@
 <template>
   <section class="analysis-card">
     <div class="analysis-scope">
-      {{ evidence.context.filterText }} · V{{ evidence.context.versionId }}
+      {{ scopeLabel }}
+    </div>
+    <div v-if="hasNewVersion" class="analysis-update">
+      已有新版本 V{{ latestVersionId }}
+      <button :disabled="busy" @click="$emit('refresh')">
+        按新版本重新解释
+      </button>
     </div>
     <template v-if="result.summary">
+      <p class="card-headline">{{ card.headline }}</p>
       <table>
         <thead>
           <tr>
@@ -25,7 +32,55 @@
       <p v-if="!result.hasComparison">
         当前只有所选基线版本，暂不能比较前后变化。
       </p>
-      <p v-for="warning in result.warnings" :key="warning">{{ warning }}</p>
+      <h4>贡献批次</h4>
+      <table v-if="card.batches.length">
+        <thead>
+          <tr>
+            <th>批次</th>
+            <th>目标病例净变化</th>
+            <th>分母净变化</th>
+            <th>占比影响</th>
+            <th>核对</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="batch in card.batches"
+            :key="batch.operationKey"
+            :class="{ focused: batch.operationKey === card.focusOperationKey }"
+          >
+            <td>
+              {{ batch.operationName
+              }}<span v-if="batch.operationKey === card.focusOperationKey">
+                · 当前批次</span
+              >
+            </td>
+            <td>{{ number(batch.numNet) }} 条</td>
+            <td>{{ number(batch.denNet) }} 条</td>
+            <td>{{ number(batch.shareImpactPp) }} 个百分点</td>
+            <td>
+              <button
+                v-for="action in batchActions(batch.operationKey)"
+                :key="action.scope"
+                @click="$emit('navigate', action)"
+              >
+                {{ action.label }}
+              </button>
+            </td>
+          </tr>
+          <tr v-if="card.others.count">
+            <td>其余 {{ card.others.count }} 个批次合计</td>
+            <td>{{ number(card.others.numNet) }} 条</td>
+            <td>{{ number(card.others.denNet) }} 条</td>
+            <td>{{ number(card.others.shareImpactPp) }} 个百分点</td>
+            <td>完整列表见变化追踪页</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else>当前区间没有可归因的批次。</p>
+      <h4>证据范围与限制</h4>
+      <p v-if="!card.limitations.length">解释仅针对上述版本和筛选范围。</p>
+      <p v-for="warning in card.limitations" :key="warning">{{ warning }}</p>
     </template>
     <template v-else-if="result.groups">
       <div
@@ -112,25 +167,58 @@
         有效年龄 {{ result.age.valid }} 条 · 缺失 {{ result.age.missing }} 条
       </div>
     </template>
-    <div
-      v-if="evidence.actions && evidence.actions.length"
-      class="analysis-actions"
-    >
+    <div v-if="footerActions.length" class="analysis-actions">
       <button
-        v-for="(action, index) in evidence.actions.slice(0, 6)"
+        v-for="(action, index) in footerActions"
         :key="index"
         @click="$emit('navigate', action)"
       >
         {{ action.label }} ↗
       </button>
     </div>
+    <button
+      v-if="evidence.context.source !== 'sandbox'"
+      class="card-followup"
+      @click="$emit('followup')"
+    >
+      追问这张卡片
+    </button>
   </section>
 </template>
 
 <script>
+import { analysisScope } from "../../utils/assistantPresentation.mjs";
 export default {
-  props: { evidence: { type: Object, required: true } },
+  props: {
+    evidence: { type: Object, required: true },
+    latestVersionId: { type: Number, default: null },
+    busy: { type: Boolean, default: false },
+  },
   computed: {
+    scopeLabel() {
+      return analysisScope(this.evidence.context);
+    },
+    hasNewVersion() {
+      return (
+        this.evidence.context.source !== "sandbox" &&
+        this.latestVersionId > this.evidence.context.versionId
+      );
+    },
+    card() {
+      return (
+        this.result.card || {
+          headline: this.result.narrative,
+          batches: (this.result.batches || []).slice(0, 3),
+          others: { count: 0 },
+          limitations: this.result.warnings || [],
+        }
+      );
+    },
+    footerActions() {
+      return (this.evidence.actions || []).filter(
+        (action) => !this.result.summary || !action.operationKey
+      );
+    },
     result() {
       return this.evidence.result;
     },
@@ -160,6 +248,11 @@ export default {
     },
   },
   methods: {
+    batchActions(key) {
+      return (this.evidence.actions || []).filter(
+        (action) => action.operationKey === key
+      );
+    },
     number(value) {
       return value == null
         ? "—"
@@ -219,5 +312,32 @@ export default {
   border-radius: 5px;
   padding: 6px 9px;
   cursor: pointer;
+}
+.analysis-card h4 {
+  margin: 14px 0 8px;
+  color: #7edbef;
+}
+.analysis-card .card-headline {
+  color: #e2f5ff;
+  font-weight: 600;
+}
+.analysis-card button {
+  color: #64d9ef;
+  background: rgba(44, 90, 160, 0.25);
+  border: 1px solid #30669b;
+  border-radius: 5px;
+  padding: 5px 8px;
+  cursor: pointer;
+  margin: 3px;
+}
+.analysis-update {
+  color: #ffd38b;
+  white-space: normal;
+}
+.focused {
+  background: rgba(82, 162, 228, 0.12);
+}
+.card-followup {
+  margin-top: 10px !important;
 }
 </style>

@@ -12,10 +12,21 @@ export const assistantState = Vue.observable({
   latestVersionId: null,
   drawerOpen: false,
   opening: false,
+  drawerContext: null,
+  demoEvidence: null,
 });
 let socket;
 let initialization;
 const refreshing = new Set();
+const chartQueue = [];
+let chartConversationId = null;
+let chartOpening = Promise.resolve();
+function drainChartQueue() {
+  if (!assistantState.connected || !chartQueue.length) return;
+  const next = chartQueue[0];
+  if (sendQuestion(next.question, undefined, next.id, null, next.context))
+    chartQueue.shift();
+}
 const uuid = () =>
   window.crypto.randomUUID
     ? window.crypto.randomUUID()
@@ -69,6 +80,7 @@ export async function refreshConversation(id = assistantState.currentId) {
     upsert((await http.get(`/assistant/conversations/${id}`)).data);
   } finally {
     refreshing.delete(id);
+    drainChartQueue();
   }
 }
 
@@ -81,6 +93,7 @@ function connect() {
   socket.on("connect", () => {
     assistantState.connected = true;
     assistantState.error = "";
+    drainChartQueue();
     refreshConversation().catch(() => {});
   });
   socket.on("disconnect", () => {
@@ -120,6 +133,7 @@ function connect() {
       Vue.set(conversation, "error", "");
       refreshConversation(data.conversationId).catch(() => {});
     }
+    drainChartQueue();
   });
   // 回答完成时若恰好断线，从持久化记录恢复，无需重新调用模型。
   setInterval(() => {
@@ -226,7 +240,9 @@ export async function deleteConversation(id) {
 export function sendQuestion(
   content,
   retryId,
-  conversationId = assistantState.currentId
+  conversationId = assistantState.currentId,
+  replyTo = null,
+  entryContext = null
 ) {
   const conversation = assistantState.conversations.find(
     (item) => item.id === conversationId
@@ -251,6 +267,8 @@ export function sendQuestion(
       requestId,
       status: "sending",
       time: new Date().toISOString(),
+      replyTo,
+      entryContext,
     };
     conversation.messages.push(question);
   }
@@ -259,25 +277,54 @@ export function sendQuestion(
     content,
     requestId,
     conversationId: conversation.id,
+    replyTo: question.replyTo || null,
+    entryContext: question.entryContext || null,
   });
   return true;
 }
 
-export async function startChartAnalysis(context, question) {
+export function startChartAnalysis(context, question) {
+  const frozen = JSON.parse(JSON.stringify(context));
+  chartOpening = chartOpening
+    .catch(() => {})
+    .then(() => openChartAnalysis(frozen, question));
+  return chartOpening;
+}
+
+async function openChartAnalysis(context, question) {
   assistantState.drawerOpen = true;
+  assistantState.drawerContext = JSON.parse(JSON.stringify(context));
+  assistantState.demoEvidence = null;
   assistantState.opening = true;
   try {
     await initializeAssistant();
-    const conversation = await createConversation(context);
-    if (assistantState.connected)
-      sendQuestion(question, undefined, conversation.id);
-    else
-      socket.once("connect", () =>
-        sendQuestion(question, undefined, conversation.id)
+    let conversation =
+      assistantState.conversations.find(
+        (item) => item.id === chartConversationId
+      ) ||
+      assistantState.conversations.find(
+        (item) => item.id === assistantState.currentId && !item.messages.length
       );
+    if (!conversation) {
+      conversation = await createConversation(context);
+    } else await selectConversation(conversation.id);
+    chartConversationId = conversation.id;
+    chartQueue.push({
+      id: conversation.id,
+      context: JSON.parse(JSON.stringify(context)),
+      question,
+    });
+    drainChartQueue();
   } finally {
     assistantState.opening = false;
   }
+}
+
+export function openDemoAnalysis(evidence) {
+  assistantState.demoEvidence = JSON.parse(JSON.stringify(evidence));
+  assistantState.drawerContext = assistantState.demoEvidence.context;
+  assistantState.opening = false;
+  assistantState.drawerOpen = true;
 }
 
 export async function checkLatestVersion() {

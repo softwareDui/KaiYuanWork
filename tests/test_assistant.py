@@ -91,14 +91,26 @@ class AnalysisTests(unittest.TestCase):
             self.assertEqual(data['result']['summary']['denominator']['after'], 125)
             self.assertTrue(data['result']['summary']['numerator']['closureOk'])
             scopes = {action['query']['scope'] for action in data['actions']}
-            self.assertEqual(scopes, {'numerator','denominator'})
-            self.assertEqual(len({action['query']['operation'] for action in data['actions']}), 2)
+            self.assertEqual(scopes, {'denominator','all'})
+            self.assertEqual(len({action['query']['operation'] for action in data['actions'] if 'operation' in action['query']}), 2)
             with self.assertRaises(AnalysisError):
                 service.changes({'fromVersionId':100,'toVersionId':999,'targetDisease':'感冒'})
             with self.assertRaises(AnalysisError):
                 service.changes({'fromVersionId':102,'toVersionId':100,'targetDisease':'感冒'})
             with self.assertRaises(AnalysisError):
                 service.changes({'fromVersionId':100,'toVersionId':102,'operationKey':'nonexistent'})
+
+    def test_contribution_card_top_batches_and_remaining_closure(self):
+        from medical_app.assistant.cards import change_card
+        batches=[dict(operationKey=str(i),opType='crawl',numNet=i,denNet=i*2,shareImpactPp=i,shareImpactExact=i+.001) for i in range(5)]
+        summary={'numerator':{'before':10,'after':20,'net':10},'denominator':{'before':100,'after':120},'share':{'before':10,'after':100/6,'diffPp':100/6-10,'calculable':True}}
+        card=change_card({'fromVersionId':1,'toVersionId':2,'targetDisease':'感冒','operationKey':'0'},summary,batches,[])
+        self.assertEqual([b['operationKey'] for b in card['batches']],['0','4','3'])
+        self.assertEqual(card['others']['count'],2)
+        self.assertEqual(card['others']['numNet'],3)
+        self.assertAlmostEqual(card['others']['shareImpactPp'],3.002)
+        self.assertIn('构成比',card['headline'])
+        self.assertEqual(sum(b['numNet'] for b in card['batches'])+card['others']['numNet'],10)
 
 
 if __name__ == '__main__':

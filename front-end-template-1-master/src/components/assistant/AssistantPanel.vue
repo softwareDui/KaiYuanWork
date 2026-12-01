@@ -140,9 +140,16 @@
 
       <div v-if="currentConversation" class="analysis-context">
         <span>{{ contextLabel }}</span>
-        <button v-if="hasNewVersion" @click="analyzeLatest">
-          按最新数据分析
-        </button>
+        <span v-if="hasNewVersion"
+          >已有新版本 V{{ state.latestVersionId }}</span
+        >
+      </div>
+      <div
+        v-if="currentConversation && currentConversation.cardReference"
+        class="analysis-context"
+      >
+        <span>追问：{{ currentConversation.cardReference.label }}</span
+        ><button @click="cancelReference">取消引用</button>
       </div>
       <div
         v-if="state.error || (currentConversation && currentConversation.error)"
@@ -234,7 +241,11 @@
                   v-for="(evidence, index) in message.evidence || []"
                   :key="index"
                   :evidence="evidence"
+                  :latest-version-id="state.latestVersionId"
+                  :busy="isLoading"
                   @navigate="navigateEvidence"
+                  @followup="referenceCard(message, index)"
+                  @refresh="refreshCard(message, index)"
                 />
                 <button
                   v-if="message.role === 'user' && message.status === 'failed'"
@@ -320,6 +331,11 @@
 <script>
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import {
+  analysisTitle,
+  analysisScope,
+  activeAnalysisContext,
+} from "../../utils/assistantPresentation.mjs";
 import EvidenceCard from "./EvidenceCard.vue";
 import {
   assistantState,
@@ -374,8 +390,7 @@ export default {
       return this.state.connected;
     },
     contextLabel() {
-      const context =
-        (this.currentConversation && this.currentConversation.context) || {};
+      const context = activeAnalysisContext(this.currentConversation) || {};
       const range = context.fromVersionId
         ? `V${context.fromVersionId} → V${context.toVersionId}`
         : `V${context.versionId || "—"}`;
@@ -383,11 +398,9 @@ export default {
         context.mode === "groups"
           ? (context.groups || []).map((group) => group.label).join(" / ")
           : context.targetDisease || "";
-      return `${
-        context.mode === "groups"
-          ? "人群比较"
-          : context.filterText || "全部记录"
-      } · ${subject} ${range}`;
+      return context.mode === "groups"
+        ? `人群比较 · ${subject} ${range}`
+        : analysisScope(context);
     },
     hasNewVersion() {
       const context =
@@ -481,8 +494,18 @@ export default {
       this.sidebarVisible = !this.sidebarVisible;
     },
     sendMessage() {
-      if (sendQuestion(this.inputMessage)) {
+      const reference =
+        this.currentConversation && this.currentConversation.cardReference;
+      if (
+        sendQuestion(
+          this.inputMessage,
+          undefined,
+          this.currentConversationId,
+          reference && reference.replyTo
+        )
+      ) {
         this.inputMessage = "";
+        this.cancelReference();
         this.$nextTick(this.scrollToBottom);
       }
     },
@@ -539,15 +562,41 @@ export default {
           "操作失败，请重试"
       );
     },
-    analyzeLatest() {
-      this.inputMessage = "请按最新数据重新分析当前问题";
-      this.sendMessage();
-    },
     navigateEvidence(action) {
       this.state.drawerOpen = false;
       this.$router
         .push({ path: action.path, query: action.query })
         .catch(() => {});
+    },
+    referenceCard(message, index) {
+      const evidence = message.evidence[index];
+      this.$set(this.currentConversation, "cardReference", {
+        label: `${analysisTitle(evidence.context)} · ${analysisScope(
+          evidence.context
+        )}`,
+        replyTo: { requestId: message.requestId, evidenceIndex: index },
+      });
+      this.$nextTick(() => this.$refs.chatInput.focus());
+    },
+    cancelReference() {
+      if (this.currentConversation)
+        this.$set(this.currentConversation, "cardReference", null);
+    },
+    refreshCard(message, index) {
+      const replyTo = {
+        requestId: message.requestId,
+        evidenceIndex: index,
+        refreshLatest: true,
+      };
+      if (
+        sendQuestion(
+          "请按新版本重新解释这张卡片。",
+          undefined,
+          this.currentConversationId,
+          replyTo
+        )
+      )
+        this.cancelReference();
     },
   },
 };

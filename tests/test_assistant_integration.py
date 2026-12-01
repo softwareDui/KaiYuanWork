@@ -106,3 +106,25 @@ class AssistantIntegration(unittest.TestCase):
         self.assertEqual(self.repository.get(owner,cid)['messages'][-1]['status'], 'failed')
         self.repository.begin(owner, cid, 'stale-request', '等待回答')
         self.repository.fail(cid, 'stale-request')
+
+    def test_reference_ownership_and_entry_context_replay(self):
+        owner = browser_owner('a'*40)
+        conversation = self.repository.create(owner)
+        cid = conversation['id']
+        entry = {'source':'live','versionId':1,'topic':'disease','filters':{'gender':['女']}}
+        self.repository.begin(owner,cid,'entry','解释图表',entry_context=entry)
+        response = {'content':'女性统计','context':entry,'evidence':[{'context':entry,'result':{'topic':'disease','total':1}}]}
+        self.repository.complete(owner,cid,'entry',entry,response)
+        ref = {'requestId':'entry','evidenceIndex':0}
+        self.assertEqual(self.repository.reference(owner,cid,ref)['result']['total'],1)
+        with self.assertRaises(AnalysisError): self.repository.reference(browser_owner('b'*40),cid,ref)
+        with self.assertRaises(AnalysisError): self.repository.reference(owner,cid,{**ref,'evidenceIndex':-1})
+        self.assertEqual(self.repository.get(owner,cid)['messages'][0]['entryContext'],entry)
+        self.assertEqual(self.repository.begin(owner,cid,'entry','解释图表',entry_context=entry)[1],response)
+        reordered = dict(reversed(list(entry.items())))
+        self.assertEqual(self.repository.begin(owner,cid,'entry','解释图表',entry_context=reordered)[1],response)
+        with self.assertRaises(AnalysisError): self.repository.begin(owner,cid,'entry','解释图表',entry_context={**entry,'filters':{}})
+        self.assertEqual(self.client.post('/assistant/contexts',json={**entry,'source':'sandbox'}).status_code,422)
+        data = self.client.post('/assistant/contexts',json=entry)
+        self.assertEqual(data.status_code,200)
+        self.assertEqual(data.json['data']['filters'],entry['filters'])

@@ -4,18 +4,26 @@
       class="assistant-drawer"
       role="dialog"
       aria-modal="true"
-      aria-label="图表分析助手"
+      :aria-label="drawerTitle"
       @keydown.esc="close"
     >
       <header>
-        <strong>图表分析助手</strong>
+        <strong>{{ drawerTitle }}</strong>
         <div>
-          <button @click="openFullPage">完整会话 ↗</button
+          <button v-if="!state.demoEvidence" @click="openFullPage">
+            完整会话 ↗</button
           ><button @click="close" aria-label="关闭助手">✕</button>
         </div>
       </header>
       <div v-if="state.opening" class="assistant-opening" role="status">
         正在读取图表范围…
+      </div>
+      <div v-else-if="state.demoEvidence" class="assistant-demo">
+        <strong>演示数据 · 本地说明</strong
+        ><EvidenceCard
+          :evidence="state.demoEvidence"
+          @navigate="navigateDemo"
+        />
       </div>
       <AssistantPanel v-else compact />
     </aside>
@@ -24,9 +32,29 @@
 <script>
 import AssistantPanel from "./AssistantPanel.vue";
 import { assistantState } from "../../api/assistant";
+import EvidenceCard from "./EvidenceCard.vue";
+import {
+  analysisTitle,
+  activeAnalysisContext,
+} from "../../utils/assistantPresentation.mjs";
 export default {
-  components: { AssistantPanel },
+  components: { AssistantPanel, EvidenceCard },
   data: () => ({ state: assistantState }),
+  computed: {
+    drawerTitle() {
+      const current = this.state.conversations.find(
+        (item) => item.id === this.state.currentId
+      );
+      return analysisTitle(
+        this.state.demoEvidence?.context ||
+          (this.state.opening
+            ? this.state.drawerContext
+            : activeAnalysisContext(current)) ||
+          this.state.drawerContext ||
+          {}
+      );
+    },
+  },
   watch: {
     "state.drawerOpen"(open) {
       if (open)
@@ -43,6 +71,15 @@ export default {
     openFullPage() {
       this.close();
       this.$router.push("/ai-chat").catch(() => {});
+    },
+    navigateDemo(action) {
+      this.close();
+      this.$router
+        .push({
+          path: "/change-trace",
+          query: { ...action.query, sandbox: "1" },
+        })
+        .catch(() => {});
     },
   },
 };
@@ -94,5 +131,10 @@ export default {
 .assistant-opening {
   padding: 24px;
   color: #9fc3e5;
+}
+.assistant-demo {
+  padding: 16px;
+  overflow: auto;
+  color: #ffd38b;
 }
 </style>

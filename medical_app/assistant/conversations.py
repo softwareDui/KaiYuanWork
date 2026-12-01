@@ -40,6 +40,12 @@ def ensure_schema():
             KEY idx_assistant_turns(conversation_id,id),
             FOREIGN KEY(conversation_id) REFERENCES assistant_conversations(id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4''')
+        cur.execute("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='assistant_turns' AND column_name='reply_to'")
+        if not cur.fetchone()[0]:
+            cur.execute('ALTER TABLE assistant_turns ADD COLUMN reply_to JSON NULL')
+        cur.execute("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='assistant_turns' AND column_name='entry_context'")
+        if not cur.fetchone()[0]:
+            cur.execute('ALTER TABLE assistant_turns ADD COLUMN entry_context JSON NULL')
         conn.commit()
 
 
@@ -95,12 +101,12 @@ class ConversationRepository:
     def get(self, owner, conversation_id):
         with get_db_connection() as conn, conn.cursor() as cur:
             result = self._find(cur, owner, conversation_id)
-            cur.execute("SELECT request_id,question,IF(status='pending' AND updated_at<NOW()-INTERVAL 5 MINUTE,'failed',status),response,created_at FROM "
+            cur.execute("SELECT request_id,question,IF(status='pending' AND updated_at<NOW()-INTERVAL 5 MINUTE,'failed',status),response,created_at,reply_to,entry_context FROM "
                         '(SELECT * FROM assistant_turns WHERE conversation_id=%s ORDER BY id DESC LIMIT 100) recent ORDER BY id',
                         (conversation_id,))
             messages = []
-            for request_id, question, status, response, created in cur.fetchall():
-                messages.append({'role': 'user', 'content': question, 'requestId': request_id, 'time': str(created), 'status': status})
+            for request_id, question, status, response, created, reply_to, entry_context in cur.fetchall():
+                messages.append({'role': 'user', 'content': question, 'requestId': request_id, 'time': str(created), 'status': status, 'replyTo': decode(reply_to, None), 'entryContext': decode(entry_context, None)})
                 if response:
                     messages.append({'role': 'assistant', **decode(response, {}), 'requestId': request_id, 'time': str(created)})
             result['messages'] = messages
@@ -120,12 +126,34 @@ class ConversationRepository:
             cur.execute('DELETE FROM assistant_conversations WHERE id=%s', (conversation_id,))
             conn.commit()
 
-    def begin(self, owner, conversation_id, request_id, question):
+    def reference(self, owner, conversation_id, reference):
+        if not isinstance(reference, dict) or set(reference) - {'requestId','evidenceIndex','refreshLatest'}:
+            raise AnalysisError('INVALID_ARGUMENT', '卡片引用格式不正确')
+        if not isinstance(reference.get('requestId'), str) or not isinstance(reference.get('evidenceIndex'), int) or isinstance(reference['evidenceIndex'], bool):
+            raise AnalysisError('INVALID_ARGUMENT', '卡片引用格式不正确')
+        if not isinstance(reference.get('refreshLatest', False), bool):
+            raise AnalysisError('INVALID_ARGUMENT', '更新版本标识格式不正确')
+        with get_db_connection() as conn, conn.cursor() as cur:
+            self._find(cur, owner, conversation_id)
+            cur.execute("SELECT response FROM assistant_turns WHERE conversation_id=%s AND request_id=%s AND status='complete'", (conversation_id, reference['requestId']))
+            row = cur.fetchone()
+            evidence = decode(row[0], {}).get('evidence', []) if row else []
+            index = reference['evidenceIndex']
+            if not 0 <= index < len(evidence):
+                raise AnalysisError('EVIDENCE_NOT_FOUND', '被追问的卡片不存在', 404)
+            return evidence[index]
+
+    def begin(self, owner, conversation_id, request_id, question, reply_to=None, entry_context=None):
         if not isinstance(request_id, str) or not 1 <= len(request_id) <= 64:
             raise AnalysisError('INVALID_ARGUMENT', '请求编号格式错误')
         if not isinstance(question, str) or not question.strip() or len(question) > 4000:
             raise AnalysisError('INVALID_ARGUMENT', '问题须为1—4000个字符')
-        fingerprint = hashlib.sha256(question.encode()).hexdigest()
+        if reply_to is not None and entry_context is not None:
+            raise AnalysisError('INVALID_ARGUMENT', '新图表与历史卡片不能同时引用')
+        request_content = (json.dumps([question, reply_to, entry_context], ensure_ascii=False, sort_keys=True)
+                           if entry_context is not None else (question if reply_to is None else
+                           json.dumps([question, reply_to], ensure_ascii=False, sort_keys=True)))
+        fingerprint = hashlib.sha256(request_content.encode()).hexdigest()
         with get_db_connection() as conn, conn.cursor() as cur:
             conversation = self._find(cur, owner, conversation_id, lock=True)
             cur.execute('SELECT fingerprint,status,response FROM assistant_turns WHERE conversation_id=%s AND request_id=%s',
@@ -143,8 +171,8 @@ class ConversationRepository:
             if previous:
                 cur.execute("UPDATE assistant_turns SET status='pending',response=NULL,updated_at=NOW() WHERE conversation_id=%s AND request_id=%s", (conversation_id, request_id))
             else:
-                cur.execute('INSERT INTO assistant_turns(conversation_id,request_id,fingerprint,question) VALUES(%s,%s,%s,%s)',
-                            (conversation_id, request_id, fingerprint, question))
+                cur.execute('INSERT INTO assistant_turns(conversation_id,request_id,fingerprint,question,reply_to,entry_context) VALUES(%s,%s,%s,%s,%s,%s)',
+                            (conversation_id, request_id, fingerprint, question, encode(reply_to) if reply_to is not None else None, encode(entry_context) if entry_context is not None else None))
             conn.commit()
         return conversation, None
 

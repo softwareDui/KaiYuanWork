@@ -3,6 +3,7 @@ from utils import stats
 from medical_app.tracking import engine
 from .contracts import AnalysisError, integer, normalize_filters
 from .snapshots import SnapshotRepository
+from .cards import change_card
 
 TOPICS = ('overview', 'disease', 'age', 'gender', 'department', 'hospital', 'body')
 DIMENSIONS = {'disease': 'type', 'gender': 'gender', 'department': 'department', 'hospital': 'docHospital'}
@@ -68,7 +69,10 @@ class AnalysisService:
                 result.update(missing=data['missing'], valid=data['valid'])
             if topic == 'hospital':
                 result['cr5'] = data['cr5']
-        return {'context': self.context(snapshot, filters), 'result': result, 'actions': []}
+        context = self.context(snapshot, filters)
+        if target:
+            context['targetDisease'] = target
+        return {'context': context, 'result': result, 'actions': []}
 
     def groups(self, payload):
         base = normalize_filters(payload.get('baseFilters'))
@@ -147,14 +151,19 @@ class AnalysisService:
         context = {'source': 'live', 'versionId': end, 'latestVersionId': actual['latestVersionId'],
                    'fromVersionId': start, 'toVersionId': end, 'targetDisease': target,
                    'filters': filters, 'filterText': stats.describe_filters(filters), 'operationKey': operation}
+        context['metric'] = metric
+        result['card'] = change_card(context, summary, batches, comparison['warnings'])
         actions = []
         action_batches = sorted(batches, key=lambda item: item['operationKey'] != operation) if operation else batches
         for batch in action_batches:
             if batch['opType'] == 'unrecorded':
                 continue
-            for scope, label in (('numerator', '病例数变化'), ('denominator', '分母变化')):
-                actions.append({'label': batch['operationName'] + ' · ' + label, 'path': '/change-trace',
+            for scope in ('all', 'denominator'):
+                actions.append({'label': '查看对应批次' if scope == 'all' else '核对分母',
+                                'operationKey': batch['operationKey'], 'scope': scope, 'path': '/change-trace',
                                 'query': trace_query(context, batch['operationKey'], scope)})
+        actions.append({'label': '查看完整批次列表', 'scope': 'all', 'path': '/change-trace',
+                        'query': trace_query(context)})
         return {'context': context, 'result': result, 'actions': actions}
 
     def dashboard(self, filters):
