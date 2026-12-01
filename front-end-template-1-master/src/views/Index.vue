@@ -58,7 +58,7 @@
           <section class="col col-left">
             <dv-border-box-12 class="panel">
               <div class="panel-inner">
-                <div class="title">各年龄段记录构成比</div>
+                <div class="title">各年龄段记录构成比 <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('age')">解释这张图</button></div>
                 <div ref="ageChart" class="chart chart-age"></div>
               </div>
             </dv-border-box-12>
@@ -67,6 +67,9 @@
               <div class="panel-inner">
                 <div class="title">
                   病种构成
+                  <select v-model="assistantDisease" class="assistant-disease" aria-label="要解释的病种"><option value="">全部病种</option><option v-for="item in fullDiseaseStats" :key="item.name" :value="item.name">{{ item.name }}</option></select>
+                  <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('disease', assistantDisease || null)">解释这张图</button>
+                  <button v-if="tracking && tracking.hasComparison" class="trace-entry-btn" :disabled="loading" @click="askAssistant('disease', assistantDisease || centerData.maxType, true)">解释这次变化</button>
                   <span class="title-sub">点击病种可追踪变化</span>
                   <button
                     v-if="fullDiseaseStats.length"
@@ -167,7 +170,7 @@
                 </div>
 
                 <div class="block">
-                  <div class="title">男女性别记录构成比</div>
+                  <div class="title">男女性别记录构成比 <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('gender')">解释这张图</button></div>
                   <div class="gender-row">
                     <div class="gender-item">
                       <dv-active-ring-chart :config="config2" class="gender-ring" />
@@ -190,6 +193,7 @@
                   <div class="panel-inner">
                     <div class="title">
                       科室记录构成比
+                      <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('department')">解释这张图</button>
                       <span class="title-sub">前 {{ deptTopN }} 名</span>
                     </div>
                     <div ref="deptChart" class="chart chart-dept"></div>
@@ -197,7 +201,7 @@
                 </dv-border-box-9>
                 <dv-border-box-1 class="panel">
                   <div class="panel-inner">
-                    <div class="title">病种频次云图</div>
+                    <div class="title">病种频次云图 <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('disease')">解释这张图</button></div>
                     <div ref="wordChart" class="chart chart-word"></div>
                   </div>
                 </dv-border-box-1>
@@ -209,6 +213,7 @@
                 <div class="panel-inner">
                   <div class="title">
                     各病种平均身高 / 体重
+                    <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('body')">解释这张图</button>
                     <span class="title-sub">点击柱子可按病种筛选</span>
                   </div>
                   <div ref="bodyChart" class="chart chart-body"></div>
@@ -230,6 +235,7 @@
 
 <script>
 import { observeCases } from "../api/caseUpdates";
+import { startChartAnalysis } from "../api/assistant";
 import {
   PALETTE,
   TOOLTIP,
@@ -258,6 +264,7 @@ export default {
       },
       overview: null,
       tracking: null,
+      assistantDisease: '',
       pieData: [],
       fullDiseaseStats: [],
       circleData: [],
@@ -389,6 +396,17 @@ export default {
     },
   },
   methods: {
+    async askAssistant(topic, targetDisease = null, changes = false) {
+      if (this.loading || !this.overview || !this.overview.analysisContext) return;
+      const context = JSON.parse(JSON.stringify(this.overview.analysisContext));
+      Object.assign(context, { topic, targetDisease });
+      if (changes && this.tracking && this.tracking.previousVersion) {
+        Object.assign(context, { mode:'changes', fromVersionId:this.tracking.previousVersion.id,
+          toVersionId:this.tracking.currentVersion.id, metric:'share' });
+      }
+      try { await startChartAnalysis(context, changes ? `请解释${targetDisease}这次病例构成比变化，以及相关批次的影响。` : `请分析当前${({age:'年龄分布',disease:'病种构成',gender:'性别分布',department:'科室构成',body:'身高体重'})[topic]}图表${targetDisease ? '，重点解释'+targetDisease+'的数量和占比' : ''}。`); }
+      catch(error) { this.$message.error(error.response && error.response.data.message || '读取图表数据失败，请重试'); }
+    },
     // ---------------- 筛选 ----------------
     applyFilters() {
       this.fetchHomeData();
@@ -503,6 +521,7 @@ export default {
 
       this.pieData = (overview.age.bins || []).map((i) => ({ name: i.name, value: i.value }));
       this.fullDiseaseStats = (overview.disease.items || []).map((i) => ({ name: i.name, value: i.value }));
+      if (!this.fullDiseaseStats.some(item=>item.name===this.assistantDisease)) this.assistantDisease='';
 
       const gItems = overview.gender.items || {};
       this.config2 = { ...this.config2, data: gItems.male && gItems.male.length ? gItems.male : [{ name: "无", value: 0 }] };
@@ -537,6 +556,7 @@ export default {
     },
     async fetchHomeData(refreshOptions = false) {
       const seq = (this.homeSeq = (this.homeSeq || 0) + 1);
+      this.loading = true;
       try {
         const res = await this.$http.get("/getHomeData", { params: this.buildQueryParams() });
         const data = res.data;
@@ -1618,4 +1638,8 @@ export default {
     height: 100px;
   }
 }
+</style>
+
+<style scoped>
+.assistant-disease{max-width:130px;margin-left:8px;border:1px solid #30669b;border-radius:5px;padding:3px 5px;background:#081a36;color:#7bd8ed;font-size:12px}.trace-entry-btn:disabled{opacity:.5;cursor:wait}
 </style>

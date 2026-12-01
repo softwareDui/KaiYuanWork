@@ -7,6 +7,7 @@
       <transition name="page" mode="out-in">
         <router-view></router-view>
       </transition>
+      <AssistantDrawer />
     </div>
   </div>
 </template>
@@ -14,10 +15,12 @@
 <script>
 import StarryBackground from "@/components/StarryBackground.vue";
 import Header from "@/components/Header.vue";
+import AssistantDrawer from "@/components/assistant/AssistantDrawer.vue";
 export default {
   components:{
     StarryBackground,
-    Header
+    Header,
+    AssistantDrawer
   }
 }
 </script>

@@ -23,6 +23,8 @@
 
     <!-- Zone 1: 顶部控制与叙事栏 -->
     <section class="glass-panel control-panel">
+      <button v-if="!sandboxMode" class="btn-pill btn-cyan" :disabled="loadingCompare || !compareData" @click="askAssistant">解释这次变化</button>
+      <div v-else class="mode-badge mode-badge--sandbox">演示说明：{{ compareData && compareData.narrative || '正在读取演示数据' }}</div>
       <div class="top-bar">
         <div class="top-left">
           <button class="btn-pill btn-back" @click="backToDashboard">
@@ -682,6 +684,7 @@ import {
   compareSandboxVersions,
   querySandboxCases,
 } from "@/mock/trackingSandbox";
+import { startChartAnalysis } from "../api/assistant";
 
 export default {
   name: "DataChangeTrace",
@@ -791,6 +794,16 @@ export default {
       return tags;
     },
   },
+  watch: {
+    '$route.query'() {
+      this.selectedOperationKey = null;
+      this.selectedCommitVersionId = null;
+      this.detailScope = 'all';
+      this.casePage = 1;
+      this.initFromRoute();
+      this.bootstrap();
+    },
+  },
   created() {
     this.initFromRoute();
   },
@@ -814,6 +827,16 @@ export default {
     this.charts = {};
   },
   methods: {
+    async askAssistant() {
+      if (this.sandboxMode || this.loadingCompare || !this.compareData || this.compareData.empty) return;
+      const data = this.compareData.context;
+      const context = { source:'live', topic:'disease', mode:'changes', metric:this.metric,
+        targetDisease:data.targetDisease, filters:JSON.parse(JSON.stringify(data.filters || {})),
+        fromVersionId:data.fromVersion.id, toVersionId:data.toVersion.id, versionId:data.toVersion.id,
+        operationKey:this.selectedOperationKey || null };
+      try { await startChartAnalysis(context, `请解释${context.targetDisease || '所选病例'}在V${context.fromVersionId}到V${context.toVersionId}之间的${this.metric === 'share' ? '构成比' : '数量'}变化${context.operationKey ? '，重点分析所选批次' : ''}。`); }
+      catch(error) { this.$message.error(error.response && error.response.data.message || '读取变化数据失败'); }
+    },
     initFromRoute() {
       const q = this.$route.query || {};
       const split = (val) => (val ? String(val).split(",").filter(Boolean) : []);
@@ -823,6 +846,13 @@ export default {
         disease: split(q.f_disease),
         time: split(q.f_time),
       };
+      if (q.analysisFilters) {
+        try { Object.assign(this.filters, JSON.parse(String(q.analysisFilters))); } catch (_) { /* 保留标准路由筛选 */ }
+      }
+      if (q.operation) this.selectedOperationKey = String(q.operation);
+      if (['all','numerator','denominator','other_disease'].includes(q.scope)) this.detailScope = q.scope;
+      if (q.commit) this.selectedCommitVersionId = Number(q.commit);
+      if (q.operation) this.$set(this.expandedBatches, String(q.operation), true);
       this.originalDashboardQuery = {
         ...(q.f_age ? { f_age: q.f_age } : {}),
         ...(q.f_gender ? { f_gender: q.f_gender } : {}),
@@ -855,10 +885,12 @@ export default {
       if (this.filters.gender && this.filters.gender.length) f.gender = [...this.filters.gender];
       if (this.filters.disease && this.filters.disease.length) f.disease = [...this.filters.disease];
       if (this.filters.time && this.filters.time.length) f.time = [...this.filters.time];
+      for (const key of ['department','hospital']) if (this.filters[key] && this.filters[key].length) f[key]=[...this.filters[key]];
+      for (const key of ['ageMin','ageMax']) if (this.filters[key]!=null) f[key]=this.filters[key];
       return f;
     },
     async bootstrap() {
-      await this.loadVersions(true);
+      await this.loadVersions(!(this.$route.query.from && this.$route.query.to));
       await Promise.all([this.loadCompare(), this.loadCases()]);
     },
     async loadVersions(useDefaultRange = false) {
