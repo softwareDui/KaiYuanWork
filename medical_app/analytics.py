@@ -42,10 +42,8 @@ def _legacy_row(case):
 def getHomeData():
     """大屏总览。所有指标来自 utils.stats，避免与前端/报告口径分叉。"""
     filters = _request_filters()
-    overview = stats_service.build_overview(filters)
-    tracking = build_dashboard_tracking_summary(filters)
-    overview['tracking'] = tracking
-    cases = stats_service.fetch_cases(filters)
+    from .assistant.analysis import AnalysisService
+    overview, tracking, cases = AnalysisService().dashboard(filters)
 
     disease_items = overview['disease']['items']
     body_items = overview['body']['items']

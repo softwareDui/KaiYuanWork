@@ -277,9 +277,9 @@ def _items(counter, total, limit=None):
     return items[:limit] if limit else items
 
 
-def build_overview(filters=None):
+def build_overview(filters=None, *, cases=None):
     """构建大屏总览统计，所有分母/缺失均显式返回。"""
-    cases = fetch_cases(filters)
+    cases = fetch_cases(filters) if cases is None else cases
     total = len(cases)
 
     # 性别
@@ -430,13 +430,13 @@ def build_overview(filters=None):
 # 分组对比
 # --------------------------------------------------------------------------
 
-def group_compare(group_a, group_b, dimension="type", limit=None):
+def group_compare(group_a, group_b, dimension="type", limit=None, *, cases_a=None, cases_b=None):
     """两组病例在指定维度上的计数与组内占比。"""
     dimension = dimension if dimension in DIMENSION_COLUMNS else "type"
     column = DIMENSION_COLUMNS[dimension]
 
-    cases_a = fetch_cases(group_a)
-    cases_b = fetch_cases(group_b)
+    cases_a = fetch_cases(group_a) if cases_a is None else cases_a
+    cases_b = fetch_cases(group_b) if cases_b is None else cases_b
 
     def counter(cases):
         result = {}
@@ -447,7 +447,7 @@ def group_compare(group_a, group_b, dimension="type", limit=None):
 
     count_a, count_b = counter(cases_a), counter(cases_b)
     union = set(count_a) | set(count_b)
-    ordered = sorted(union, key=lambda k: count_a.get(k, 0) + count_b.get(k, 0), reverse=True)
+    ordered = sorted(union, key=lambda k: (-(count_a.get(k, 0) + count_b.get(k, 0)), k))
     if limit:
         ordered = ordered[:limit]
 

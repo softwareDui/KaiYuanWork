@@ -6,7 +6,7 @@
         <div class="banner-left">
           <span class="pulse-dot"></span>
           <span>
-            后台已提交新版本 <b>{{ newVersionAlert.label }}</b>（{{ newVersionAlert.time || '刚刚' }}），
+            后台已提交新版本 <b>{{ newVersionAlert.label }}</b>（{{ newVersionAlert.time || "刚刚" }}），
             当前核对区间仍锁定在 <b>V{{ lockedFromId }} → V{{ lockedToId }}</b>，避免核对过程中数字跳变。
           </span>
         </div>
@@ -170,7 +170,7 @@
           </div>
         </div>
         <div class="isolation-note">
-          待解释病种 <b>{{ targetDisease || '—' }}</b> 与分母病种筛选独立传递，避免分母缩水
+          待解释病种 <b>{{ targetDisease || "—" }}</b> 与分母病种筛选独立传递，避免分母缩水
         </div>
       </div>
 
@@ -208,10 +208,18 @@
 
     <!-- Zone 2: 前后对照 KPI 卡与数学闭合核对条 -->
     <section v-if="summary" class="reconcile-section">
+      <button
+        class="btn-pill btn-cyan"
+        :disabled="loadingCompare"
+        @click="askAssistant()"
+      >
+        解释这次变化
+      </button>
       <div class="kpi-trio">
         <!-- 分子卡 -->
         <div
-          :class="['reconcile-card', { 'reconcile-card--active': detailScope === 'numerator' }]"
+          :class="['reconcile-card', { 'reconcile-card--active': detailScope === 'numerator' },
+          ]"
           @click="focusScope('numerator')"
         >
           <div class="rc-head">
@@ -238,7 +246,8 @@
 
         <!-- 分母卡 -->
         <div
-          :class="['reconcile-card', { 'reconcile-card--active': detailScope === 'denominator' }]"
+          :class="['reconcile-card', { 'reconcile-card--active': detailScope === 'denominator' },
+          ]"
           @click="focusScope('denominator')"
         >
           <div class="rc-head">
@@ -265,12 +274,16 @@
 
         <!-- 构成比卡 -->
         <div
-          :class="['reconcile-card reconcile-card--share', { 'reconcile-card--active': detailScope === 'all' }]"
+          :class="['reconcile-card reconcile-card--share', { 'reconcile-card--active': detailScope === 'all' },
+          ]"
           @click="focusScope('all')"
         >
           <div class="rc-head">
             <span class="rc-title">
-              {{ metric === 'share' ? '病种构成比（分子 ÷ 分母）' : '病例占比对照（辅助参考）' }}
+              {{ metric === "share"
+                  ? "病种构成比（分子 ÷ 分母）"
+                  : "病例占比对照（辅助参考）"
+              }}
             </span>
             <span class="rc-action">查看全部变动 ↗</span>
           </div>
@@ -283,7 +296,7 @@
             </span>
           </div>
           <div v-else class="rc-values rc-values--uncalc">
-            <span>{{ summary.share.zeroDenNote || '无可计算样本' }}</span>
+            <span>{{ summary.share.zeroDenNote || "无可计算样本" }}</span>
           </div>
           <div class="rc-sub">
             <span>分母为零时仍可点击左侧卡片核对数量变化明细；计算保留全精度，展示保留 2 位小数</span>
@@ -382,7 +395,8 @@
                 :key="b.operationKey"
                 :class="[
                   'batch-row',
-                  { 'batch-row--selected': selectedOperationKey === b.operationKey },
+                  { 'batch-row--selected': selectedOperationKey === b.operationKey,
+                  },
                 ]"
               >
                 <td>
@@ -392,12 +406,19 @@
                     :title="expandedBatches[b.operationKey] ? '收起逐次提交' : '展开逐次提交'"
                     @click="toggleBatchExpand(b.operationKey)"
                   >
-                    {{ expandedBatches[b.operationKey] ? '▼' : '▶' }}
+                    {{ expandedBatches[b.operationKey] ? "▼" : "▶" }}
                   </button>
                 </td>
                 <td>
                   <div class="op-name-cell">
                     <span class="op-name">{{ b.operationName }}</span>
+                    <button
+                      class="btn-pill btn-cyan"
+                      :disabled="loadingCompare"
+                      @click="askAssistant(b.operationKey)"
+                    >
+                      解释这次变化
+                    </button>
                     <span v-if="b.isCrossDiseaseDilution" class="tag-amber">
                       跨病种分母稀释
                     </span>
@@ -417,7 +438,7 @@
                 </td>
                 <td>
                   <span class="version-tags">
-                    {{ (b.versionLabels || []).join('、') || '—' }}
+                    {{ (b.versionLabels || []).join("、") || "—" }}
                   </span>
                 </td>
                 <td class="num-col">
@@ -682,6 +703,8 @@ import {
   compareSandboxVersions,
   querySandboxCases,
 } from "@/mock/trackingSandbox";
+import { startChartAnalysis, openDemoAnalysis } from "../api/assistant";
+import { demoEvidence } from "../utils/assistantPresentation.mjs";
 
 export default {
   name: "DataChangeTrace",
@@ -777,7 +800,8 @@ export default {
         ageMap[o.value] = o.label;
       });
       (this.filters.ageBand || []).forEach((v) =>
-        tags.push({ key: "ageBand", value: v, label: "年龄段", display: ageMap[v] || v })
+        tags.push({ key: "ageBand", value: v, label: "年龄段", display: ageMap[v] || v,
+        })
       );
       (this.filters.gender || []).forEach((v) =>
         tags.push({ key: "gender", value: v, label: "性别", display: v })
@@ -789,6 +813,16 @@ export default {
         tags.push({ key: "time", value: v, label: "就诊时间", display: v })
       );
       return tags;
+    },
+  },
+  watch: {
+    "$route.query"() {
+      this.selectedOperationKey = null;
+      this.selectedCommitVersionId = null;
+      this.detailScope = "all";
+      this.casePage = 1;
+      this.initFromRoute();
+      this.bootstrap();
     },
   },
   created() {
@@ -814,15 +848,43 @@ export default {
     this.charts = {};
   },
   methods: {
+    async askAssistant(operationKey = null) {
+      if (this.loadingCompare || !this.compareData || this.compareData.empty) return;
+      if (this.sandboxMode) {
+        openDemoAnalysis(
+          demoEvidence(this.compareData, { metric: this.metric, operationKey })
+        );
+        return;
+      }
+      const data = this.compareData.context;
+      const context = { source: "live", topic: "disease", mode: "changes", metric:this.metric,
+        targetDisease:data.targetDisease, filters:JSON.parse(JSON.stringify(data.filters || {})),
+        fromVersionId:data.fromVersion.id, toVersionId:data.toVersion.id, versionId:data.toVersion.id,
+        operationKey: operationKey || null,
+      };
+      try { await startChartAnalysis(context, `请解释${context.targetDisease || "所选病例"}在V${context.fromVersionId}到V${context.toVersionId}之间的${this.metric === "share" ? "构成比" : "数量"
+          }变化${context.operationKey ? "，重点分析所选批次" : ""}。`); }
+      catch(error) { this.$message.error(
+          (error.response && error.response.data.message) || "读取变化数据失败"
+        ); }
+    },
     initFromRoute() {
       const q = this.$route.query || {};
-      const split = (val) => (val ? String(val).split(",").filter(Boolean) : []);
+      const split = (val) =>
+        val ? String(val).split(",").filter(Boolean) : [];
       this.filters = {
         ageBand: split(q.f_age),
         gender: split(q.f_gender),
         disease: split(q.f_disease),
         time: split(q.f_time),
       };
+      if (q.analysisFilters) {
+        try { Object.assign(this.filters, JSON.parse(String(q.analysisFilters))); } catch (_) { /* 保留标准路由筛选 */ }
+      }
+      if (q.operation) this.selectedOperationKey = String(q.operation);
+      if (["all", "numerator", "denominator", "other_disease"].includes(q.scope)) this.detailScope = q.scope;
+      if (q.commit) this.selectedCommitVersionId = Number(q.commit);
+      if (q.operation) this.$set(this.expandedBatches, String(q.operation), true);
       this.originalDashboardQuery = {
         ...(q.f_age ? { f_age: q.f_age } : {}),
         ...(q.f_gender ? { f_gender: q.f_gender } : {}),
@@ -855,10 +917,12 @@ export default {
       if (this.filters.gender && this.filters.gender.length) f.gender = [...this.filters.gender];
       if (this.filters.disease && this.filters.disease.length) f.disease = [...this.filters.disease];
       if (this.filters.time && this.filters.time.length) f.time = [...this.filters.time];
+      for (const key of ["department", "hospital"]) if (this.filters[key] && this.filters[key].length) f[key]=[...this.filters[key]];
+      for (const key of ["ageMin", "ageMax"]) if (this.filters[key]!=null) f[key]=this.filters[key];
       return f;
     },
     async bootstrap() {
-      await this.loadVersions(true);
+      await this.loadVersions(!(this.$route.query.from && this.$route.query.to));
       await Promise.all([this.loadCompare(), this.loadCases()]);
     },
     async loadVersions(useDefaultRange = false) {
@@ -1190,7 +1254,9 @@ export default {
       const toIdx = this.versions.findIndex((v) => v.id === this.toVersionId);
       const markAreaData =
         fromIdx >= 0 && toIdx >= 0
-          ? [[{ xAxis: Math.min(fromIdx, toIdx) }, { xAxis: Math.max(fromIdx, toIdx) }]]
+          ? [[{ xAxis: Math.min(fromIdx, toIdx) }, { xAxis: Math.max(fromIdx, toIdx) },
+              ],
+            ]
           : [];
 
       chart.setOption(
@@ -1219,9 +1285,11 @@ export default {
           legend: {
             top: 0,
             textStyle: LEGEND_TEXT,
-            data: [`${this.targetDisease || "目标病种"}病例`, "筛选总分母", "构成比 (%)"],
+            data: [`${this.targetDisease || "目标病种"}病例`, "筛选总分母", "构成比 (%)",
+            ],
           },
-          grid: { left: 10, right: 12, top: 40, bottom: 10, containLabel: true },
+          grid: { left: 10, right: 12, top: 40, bottom: 10, containLabel: true,
+          },
           xAxis: {
             type: "category",
             data: xLabels,
@@ -1252,12 +1320,14 @@ export default {
               name: "筛选总分母",
               type: "bar",
               barMaxWidth: 26,
-              itemStyle: { color: "rgba(91, 143, 249, 0.35)", borderRadius: [4, 4, 0, 0] },
+              itemStyle: { color: "rgba(91, 143, 249, 0.35)", borderRadius: [4, 4, 0, 0],
+              },
               data: denData,
               markArea: markAreaData.length
                 ? {
                     silent: true,
-                    itemStyle: { color: "rgba(38, 255, 253, 0.08)", borderColor: "rgba(38, 255, 253, 0.35)", borderWidth: 1 },
+                    itemStyle: { color: "rgba(38, 255, 253, 0.08)", borderColor: "rgba(38, 255, 253, 0.35)", borderWidth: 1,
+                    },
                     data: markAreaData,
                   }
                 : undefined,
@@ -1277,7 +1347,8 @@ export default {
               symbol: "circle",
               symbolSize: 8,
               lineStyle: { color: "#f6bd16", width: 2.5 },
-              itemStyle: { color: "#f6bd16", borderColor: "#051231", borderWidth: 2 },
+              itemStyle: { color: "#f6bd16", borderColor: "#051231", borderWidth: 2,
+              },
               data: shareData,
             },
           ],
@@ -1310,7 +1381,9 @@ export default {
       }
 
       const categories = wf.map((w) => w.label);
-      const baseData = wf.map((w) => (w.kind === "baseline" || w.kind === "total" ? 0 : w.start));
+      const baseData = wf.map((w) =>
+        w.kind === "baseline" || w.kind === "total" ? 0 : w.start
+      );
       const barData = wf.map((w) => {
         let color = "#26fffd";
         if (w.kind === "positive") color = "#22c55e";
@@ -1335,7 +1408,9 @@ export default {
               const w = wf[barParam.dataIndex];
               if (!w) return "";
               if (w.kind === "baseline" || w.kind === "total") {
-                return `<b>${w.label}</b>` + tipRow("", "构成比", `${w.end.toFixed(2)}%`);
+                return (
+                  `<b>${w.label}</b>` + tipRow("", "构成比", `${w.end.toFixed(2)}%`)
+                );
               }
               return (
                 `<b>${w.label}</b>` +
@@ -1345,7 +1420,8 @@ export default {
               );
             },
           },
-          grid: { left: 10, right: 12, top: 28, bottom: 10, containLabel: true },
+          grid: { left: 10, right: 12, top: 28, bottom: 10, containLabel: true,
+          },
           xAxis: {
             type: "category",
             data: categories,
@@ -1372,7 +1448,8 @@ export default {
               stack: "bridge",
               silent: true,
               itemStyle: { color: "transparent", borderColor: "transparent" },
-              emphasis: { itemStyle: { color: "transparent", borderColor: "transparent" } },
+              emphasis: { itemStyle: { color: "transparent", borderColor: "transparent" },
+              },
               data: baseData,
             },
             {

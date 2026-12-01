@@ -10,10 +10,11 @@ def create_app(*, initialize=True):
     from .data import cases, sources, versions
     from .reports import routes, templates
     from .tracking import routes as tracking_routes
+    from .assistant import routes as assistant_routes
 
     app = Flask(__name__, root_path=str(Path(__file__).resolve().parents[1]))
     for blueprint in (analytics.bp, cases.bp, sources.bp, versions.bp, prediction.bp,
-                      templates.bp, routes.bp, tracking_routes.bp):
+                      templates.bp, routes.bp, tracking_routes.bp, assistant_routes.bp):
         app.register_blueprint(blueprint)
 
     @app.get("/")
@@ -26,6 +27,7 @@ def create_app(*, initialize=True):
     if initialize:
         from .data.schema import ensure_data_management_tables
         from .reports.template_store import ensure_report_template_tables
+        from .assistant.conversations import ensure_schema as ensure_assistant_schema
 
         from .collection.haodf import DISEASES
         from .collection.settings import install
@@ -33,5 +35,6 @@ def create_app(*, initialize=True):
         ensure_data_management_tables(DISEASES)
         install()
         ensure_report_template_tables()
+        ensure_assistant_schema()
 
     return app

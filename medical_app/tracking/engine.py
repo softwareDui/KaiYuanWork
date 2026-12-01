@@ -991,6 +991,7 @@ def compare_tracking_versions(target_disease=None, from_version=None, to_version
     clean_batches = []
     for b in batches:
         item = {k: v for k, v in b.items() if k != "shareImpactRaw"}
+        item['shareImpactExact'] = b['shareImpactRaw'] if b['shareCalculable'] else None
         clean_batches.append(item)
 
     return {

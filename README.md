@@ -297,6 +297,12 @@ npm.cmd run serve -- --host 127.0.0.1 --port 8080
 
 ## 配置说明
 
+### AI 助手数据分析
+
+助手支持查询系统统计、连续筛选、两组比较，以及从大屏/变化追踪页发起解释。一个会话保存一份独立上下文，侧栏与完整聊天页共用会话。已有数据库先备份，再执行 `.\.venv\Scripts\python.exe scripts\migrate_assistant.py` 增量升级，不重新导入初始化 SQL。
+
+接口、设计模式、会话协议、迁移恢复和测试方法见 [AI 助手数据分析开发说明](docs/assistant-data-analysis.md)。
+
 本地配置来自项目根目录的 `.env`。数据库连接由 `utils/db_config.py` 统一读取。可参照 [安装部署](#安装部署) 创建示例数据库并填入自己的 DeepSeek Key。
 
 ## 常见问题
