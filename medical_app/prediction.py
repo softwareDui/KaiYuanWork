@@ -1,71 +1,99 @@
-from flask import Blueprint, current_app, jsonify, request
+"""Train locally once per process. No legacy checkpoint or database access."""
+
+import json
+from functools import lru_cache
+from threading import Lock
+
+from flask import Blueprint
+from werkzeug.exceptions import BadRequest
+
+from .api import body, ok
+from .tcm_dataset import verify, DATASET
+from .tcm_query import redact
 
 bp = Blueprint("prediction", __name__)
+lock = Lock()
+TRAIN = "prediction_train.jsonl"
+THRESHOLD = 0.65
 
 
-def load_prediction_engine():
-    """生产启动时加载一次，预测接口和相似病例报告共享该实例。"""
-    try:
-        from machine.tree import MedicalAI
-
-        engine = MedicalAI()
-        engine.load_model()
-        return engine
-    except Exception as exc:
-        print(f"[System] 疾病预测暂不可用：{exc}")
-        return None
+def load(name):
+    verify([name])
+    with (DATASET / name).open(encoding="utf8") as stream:
+        return [json.loads(row) for row in stream]
 
 
-@bp.route('/submitModel', methods=['GET', 'POST'])
-def submitModel():
-    """调用优化后的预测函数，返回更详细的结果"""
-    try:
-        if request.method == 'POST':
-            content = request.json.get('content', '')
-            if not content:
-                return jsonify({
-                    'message': '失败',
-                    'code': 400,
-                    'data': {'resultData': '症状文本不能为空'}
-                })
+@lru_cache(maxsize=1)
+def model():
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from threadpoolctl import threadpool_limits
 
-            # [修改] 1. 检查 AI 引擎是否正常启动
-            ai_engine = current_app.extensions["prediction_engine"]
-            if ai_engine is None:
-                return jsonify({
-                    'message': 'AI服务未就绪',
-                    'code': 503,
-                    'data': {'resultData': '后台 AI 模型未加载，请检查服务器日志'}
-                }), 503
+    rows = load(TRAIN)
+    vec = TfidfVectorizer(analyzer="char", ngram_range=(1, 2), min_df=3, sublinear_tf=True)
+    matrix = vec.fit_transform(r["content"] for r in rows)
+    classifier = LogisticRegression(C=8, max_iter=300)
+    with threadpool_limits(limits=1):
+        classifier.fit(matrix, [r["type"] for r in rows])
+    return vec, matrix, classifier, rows
 
-            # [修改] 2. 调用 BERT 模型预测
-            # ai_engine.predict 返回结构：{'prediction': {...}, 'similar_cases': [...]}
-            ai_result = ai_engine.predict(content)
 
-            prediction = ai_result['prediction']
-            similar_cases = ai_result['similar_cases']
+@bp.post("/submitModel")
+def predict():
+    text = body().get("content")
+    if not isinstance(text, str) or not 4 <= len(text.strip()) <= 2000:
+        raise BadRequest("请填写 4 至 2000 字的病情描述")
+    with lock:
+        vec, matrix, clf, rows = model()
+    x = vec.transform([text])
+    scores = clf.predict_proba(x)[0]
+    similarity = (matrix @ x.T).toarray().ravel()
+    reliable = scores.max() >= THRESHOLD and similarity.max() >= 0.12
+    candidates = (
+        [{"name": clf.classes_[i], "score": float(scores[i])} for i in scores.argsort()[::-1][:3]]
+        if reliable
+        else []
+    )
+    similar = [
+        {
+            "id": rows[i]["id"],
+            "label": rows[i]["type"],
+            "summary": redact(rows[i]["chief_complaint"])[:120],
+            "similarity": float(similarity[i]),
+        }
+        for i in similarity.argsort()[::-1][:3]
+        if similarity[i] >= 0.12
+    ]
+    return ok(
+        {
+            "resultData": candidates[0]["name"] if candidates else "无法可靠分类",
+            "candidates": candidates,
+            "confidence": float(scores.max()) if reliable else 0,
+            "similarCases": similar,
+            "modelVersion": "char-lr-1",
+            "advice": "仅用于课程展示。分数不是患病概率，请向专业医生咨询。",
+        }
+    )
 
-            return jsonify({
-                'message': 'success',
-                'code': 200,
-                'data': {
-                    'resultData': prediction['disease'],
-                    # [修复] 之前这里乘了100，前端又乘了100导致变成2080%。现在只传 float，交给前端处理格式。
-                    'confidence': float(prediction['confidence']),
-                    'advice': prediction['advice'],
-                    'similarCases': similar_cases
-                }
-            })
-        else:
-            return jsonify({
-                'message': '仅支持POST请求',
-                'code': 405,
-                'data': {'resultData': ''}
-            })
-    except Exception as e:
-        print(f"预测异常：{e}")
-        return jsonify({
-            'message': '预测失败',
-            'code': 500,
-            'data': {'resultData': f'错误：{str(e)}'}
-        })
+
+def evaluate(split):
+    from sklearn.metrics import classification_report, top_k_accuracy_score
+
+    vec, matrix, clf, _ = model()
+    rows = load("prediction_" + split + ".jsonl")
+    y = [r["type"] for r in rows]
+    x = vec.transform(r["content"] for r in rows)
+    scores = clf.predict_proba(x)
+    accepted = (scores.max(axis=1) >= THRESHOLD) & ((x @ matrix.T).max(axis=1).toarray().ravel() >= 0.12)
+    pred = clf.classes_[scores.argmax(axis=1)]
+    print(classification_report(y, pred, digits=4, zero_division=0))
+    print("top3", top_k_accuracy_score(y, scores, k=3, labels=clf.classes_))
+    print("accepted", accepted.sum(), "of", len(y), "correct", ((pred == y) & accepted).sum())
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("split", choices=["validation", "test"])
+    evaluate(parser.parse_args().split)

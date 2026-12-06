@@ -1,0 +1,161 @@
+.tcm-home {
+  color: #e2f2ff;
+  font-family: "Microsoft YaHei", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  min-width: 0;
+}
+.tcm-home:fullscreen { overflow: auto; background: #071735; }
+.outer-frame { height: auto; background: linear-gradient(155deg, #10295176, #06122c68 65%); }
+.board-shell { min-width: 0; padding: 14px clamp(12px, 1.45vw, 23px) 18px; }
+.toolbar {
+  min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  padding: 8px 0 10px; border-top: 1px solid #286d9e; font-size: 12px;
+}
+.filter-group, .batch-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.filter-group { gap: 2px; padding: 3px; border-radius: 4px; border: 1px solid #2d668f; background: #0d243ebf; }
+button {
+  border: 1px solid #366e96; border-radius: 4px; color: #e3f6ff; background: #12344f;
+  padding: 5px 9px; min-height: 30px; font: inherit; cursor: pointer;
+}
+button:hover:enabled, button[aria-pressed="true"] { background: #215c80; border-color: #5bb6dc; }
+button:focus-visible { outline: 2px solid #9cedff; outline-offset: 2px; }
+button:disabled { opacity: .6; cursor: default; }
+.filter-group button { border-color: transparent; background: transparent; min-height: 26px; }
+.batch-controls { margin-left: auto; }
+.batch-status { font-size: 12px; color: #b5d4ee; padding-right: 3px; }
+.batch-status b { color: #65f2eb; }
+.next-batch { background: linear-gradient(105deg, #73efd9, #60c6f1); color: #061d32; font-weight: 700; }
+.next-batch:hover:enabled { background: #a2f4f0; }
+.notice { margin: 12px 0; color: #e5ecff; background: #173458; padding: 12px; border: 1px solid #4483c4; }
+.notice button { margin-left: 5px; }
+.board-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.14fr) minmax(0, 1fr);
+  grid-template-areas:
+    "age flow diagnosis"
+    "radar flow formula"
+    "trend trend trend"
+    "symptoms age-heat details"
+    "syndrome herbs coverage"
+    "body body body";
+  gap: 10px;
+  min-width: 0;
+}
+.age-panel { grid-area: age; min-height: 266px; }
+.radar-panel { grid-area: radar; min-height: 255px; }
+.flow-panel { grid-area: flow; }
+.diagnosis-panel { grid-area: diagnosis; }
+.formula-panel { grid-area: formula; }
+.symptoms-panel { grid-area: symptoms; }
+.age-heat-panel { grid-area: age-heat; }
+.details-panel { grid-area: details; }
+.syndrome-panel { grid-area: syndrome; }
+.herb-panel { grid-area: herbs; }
+.coverage-panel { grid-area: coverage; }
+.body-panel { grid-area: body; }
+.symptoms-panel ::v-deep svg [stroke-width="3"],
+.syndrome-panel ::v-deep svg [stroke-width="3"],
+.coverage-panel ::v-deep svg [stroke-width="3"] { stroke-width: 1.5; }
+.trend-row { grid-area: trend; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.trend-row .chart-root { height: 192px; }
+.age-panel small { display: block; margin-top: 5px; }
+.formula-panel .chart-root { margin-top: 9px; height: 163px; }
+.body-panel .chart-root { height: 248px; margin-top: 7px; }
+.board-grid ::v-deep .chart-root { margin-top: 7px; }
+.board-grid ::v-deep .border-box-content { min-width: 0; }
+.flow-panel, .details-panel { min-width: 0; background: linear-gradient(145deg, #13305de3, #081830ed 64%); }
+.flow-content { padding: 14px; height: 100%; display: flex; flex-direction: column; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.metrics > div {
+  min-width: 0; padding: 7px 9px 8px; border: 1px solid #408dc26e; border-radius: 3px;
+  background: linear-gradient(145deg, #18416b, #102947); box-shadow: inset 0 1px #70d3ff52;
+}
+.metrics span { display: block; color: #c2dff2; font-size: 11px; }
+.metrics strong { display: block; margin-top: 3px; font-size: clamp(24px, 2.5vw, 41px); line-height: 1.06; color: #66ede2; }
+.metrics div:last-child strong { color: #8bceff; }
+.flow-content header { margin-top: 12px; padding: 0 0 8px; border-bottom: 1px solid #3384a5; }
+.flow-content h2 { margin: 0; font-size: clamp(20px, 1.8vw, 28px); }
+.flow-content p { margin: 2px 0 0; color: #c0dbef; font-size: 11px; }
+.flow-head { display: flex; justify-content: space-between; padding-top: 8px; color: #abd5ed; font-size: 12px; }
+.flow-chart { flex: 1; height: 310px; min-height: 310px; }
+.flow-foot { padding-top: 8px; border-top: 1px solid #3384a5; }
+.flow-chips { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
+.flow-chips button { font-size: 11px; min-height: 25px; padding: 3px 5px; }
+.diagnosis-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 5px; }
+.diagnosis-layout .chart-root { height: 157px; }
+.diagnosis-keys { min-width: 0; margin-top: 8px; }
+.diagnosis-keys button {
+  display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; text-align: left;
+  align-items: center; gap: 4px; width: 100%; border: 0; background: transparent; padding: 2px; font-size: 11px;
+}
+.diagnosis-keys i { width: 6px; height: 6px; border-radius: 2px; }
+.diagnosis-keys span { overflow-wrap: anywhere; }
+.details-panel details { padding: 17px 17px 23px; }
+.details-panel summary { cursor: pointer; font-weight: 700; font-size: 12px; padding: 3px 0 8px; }
+.details-panel summary small { font-weight: normal; }
+.detail-scroll, .matrix-scroll { overflow: auto; }
+.detail-scroll table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; text-align: left; }
+.detail-scroll td, .detail-scroll th { padding: 5px 3px; border-bottom: 1px solid #32779d85; overflow-wrap: anywhere; }
+.detail-scroll thead th { color: #aad2f3; font-weight: 500; }
+.detail-scroll th:first-child { width: 20%; }
+.detail-scroll th:nth-child(2), .detail-scroll th:nth-child(3) { width: 10%; }
+.detail-scroll tr:hover { background: #18487170; }
+.heat-table { border-collapse: separate; border-spacing: 4px; table-layout: fixed; width: 100%; font-size: 11px; text-align: center; margin-top: 7px; }
+.heat-table th { height: 23px; letter-spacing: -.025em; color: #d1eaff; font-weight: 500; overflow-wrap: anywhere; }
+.heat-table td { height: 28px; font-weight: 700; }
+.heat-table button, .heat-table span { display: block; width: 100%; padding: 0; }
+.heat-table button { border: 0; border-radius: inherit; min-height: 27px; color: inherit; background: transparent; }
+.heat-table button:hover:enabled, .heat-table button[aria-pressed="true"] { background: #69cffa27; outline: 1px solid currentColor; }
+[data-heat] {
+  --heat-top: #243247; --heat-bottom: #182336; --heat-ink: #becfe2; --heat-border: #445672;
+  background: linear-gradient(150deg, var(--heat-top), var(--heat-bottom));
+  color: var(--heat-ink); border: 1px solid var(--heat-border); border-radius: 4px;
+  box-shadow: inset 0 1px #ffffff20, 0 1px 3px #020b1685;
+}
+[data-heat="low"] { --heat-top: #5b4c8e; --heat-bottom: #3d3168; --heat-ink: #f5f0ff; --heat-border: #8a79bb; }
+[data-heat="medium"] { --heat-top: #3278b6; --heat-bottom: #24588f; --heat-ink: #f1f7ff; --heat-border: #7bb4e9; }
+[data-heat="high"] { --heat-top: #66dfe0; --heat-bottom: #3aafb9; --heat-ink: #052433; --heat-border: #98edf7; }
+[data-heat="peak"] { --heat-top: #e7fbff; --heat-bottom: #91def5; --heat-ink: #092135; --heat-border: #ccecf7; }
+[data-heat="missing"] { background: repeating-linear-gradient(135deg, #1a2738 0 3px, #121d2d 3px 7px); box-shadow: none; color: #7e94ae; }
+.heat-legend { display: flex; gap: 5px 9px; flex-wrap: wrap; color: #bcdaef; font-size: 10px; margin: 7px 0 1px; }
+.heat-legend span { display: flex; align-items: center; gap: 4px; }
+.heat-legend i { display: inline-block; width: 12px; height: 8px; }
+.heat-empty { font-size: 12px; color: #bedaef; padding: 7px; }
+.age-shortcuts { display: flex; justify-content: center; gap: 5px; flex-wrap: wrap; }
+.age-shortcuts button { padding: 1px 6px; min-height: 22px; font-size: 10px; }
+small, footer { color: #b6d3ed; font-size: 11px; }
+footer { margin-top: 12px; }
+@media (max-width: 1150px) {
+  .diagnosis-layout { grid-template-columns: 1fr; }
+  .diagnosis-keys { display: grid; grid-template-columns: 1fr 1fr; }
+  .diagnosis-layout .chart-root { height: 125px; margin-top: 1px; order: -1; }
+}
+@media (max-width: 1080px) {
+  .board-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: "flow flow" "age diagnosis" "radar formula" "trend trend"
+      "symptoms age-heat" "details details" "syndrome coverage" "herbs herbs" "body body";
+  }
+  .batch-controls { margin-left: 0; }
+  .diagnosis-layout { grid-template-columns: 1fr 1fr; }
+  .diagnosis-keys { display: block; }
+  .diagnosis-layout .chart-root { order: 0; }
+}
+@media (max-width: 560px) {
+  .board-shell { padding: 10px; }
+  .toolbar { align-items: flex-start; }
+  .batch-controls { width: 100%; }
+  .batch-status { flex-basis: 100%; }
+  .board-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "flow" "age" "diagnosis" "radar" "formula" "trend" "symptoms"
+      "age-heat" "details" "syndrome" "herbs" "coverage" "body";
+  }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow-chart { height: 255px; min-height: 255px; }
+  .trend-row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-shell ::v-deep svg animate, .board-shell ::v-deep svg animateMotion { display: none; }
+}

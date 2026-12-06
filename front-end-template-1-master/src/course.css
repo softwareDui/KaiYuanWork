@@ -1,0 +1,241 @@
+.course {
+  width: min(1320px, 100%);
+  margin: 12px auto 50px;
+  color: #e1eeff;
+  font: 15px/1.55 system-ui, "Microsoft YaHei", sans-serif;
+  --accent: #61e1ce;
+  --blue: #85bfff;
+  --line: #284666;
+  --muted: #abc1d9;
+}
+.course h2,
+.course h3,
+.course p {
+  margin: 0;
+}
+.course h2 {
+  font-size: 26px;
+  letter-spacing: 0.04em;
+}
+.course h3 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.course .eyebrow {
+  font-size: 13px;
+  color: var(--accent);
+  letter-spacing: 0.12em;
+}
+.course .muted,
+.course small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.course .box {
+  background: #0d213bef;
+  border: 1px solid var(--line);
+  padding: clamp(16px, 2vw, 26px);
+  border-radius: 14px;
+  margin: 16px 0;
+  min-width: 0;
+}
+.course .row,
+.course .split {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.course .split {
+  justify-content: space-between;
+}
+.course .space {
+  margin: 16px 0;
+}
+.course .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 18px;
+}
+.course .grid > .box {
+  margin: 0;
+}
+.course .stats {
+  display: flex;
+  gap: 12px;
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+.course .stat {
+  flex: 1 1 150px;
+  padding: 14px 18px;
+  background: #112e4c;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.course .stat b {
+  display: block;
+  font-size: 24px;
+  color: #e8f7ff;
+  font-variant-numeric: tabular-nums;
+}
+.course button,
+.course input,
+.course select,
+.course textarea {
+  color: inherit;
+  background: #102b49;
+  border: 1px solid #406184;
+  border-radius: 7px;
+  font: inherit;
+  padding: 8px 12px;
+  max-width: 100%;
+  color-scheme: dark;
+  min-width: 0;
+}
+.course button {
+  cursor: pointer;
+}
+.course input::placeholder,
+.course textarea::placeholder {
+  color: #98aec6;
+}
+.course button:hover:not(:disabled),
+.course button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.course button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #08243b;
+  font-weight: 650;
+}
+.course button.primary:hover:not(:disabled) {
+  color: #052239;
+  background: #91f2e5;
+}
+.course button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.course button.link {
+  padding: 4px 0;
+  color: var(--accent);
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.course :focus-visible {
+  outline: 2px solid #ffd37d;
+  outline-offset: 2px;
+}
+.course label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  max-width: 100%;
+}
+.course .scroll {
+  overflow: auto;
+  max-height: 58vh;
+}
+.course table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.course th,
+.course td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.course th {
+  color: #b8d9f6;
+  background: #173453;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.course tr:hover td {
+  background: #183554;
+}
+.course .empty {
+  padding: 30px 0;
+  text-align: center;
+  color: var(--muted);
+}
+.course .accent {
+  color: var(--accent);
+}
+.course .error {
+  color: #ffbdad;
+}
+.course .meter {
+  height: 5px;
+  background: #25405c;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 6px 0;
+}
+.course .meter i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.course .blue,
+.course button.blue {
+  color: var(--blue);
+}
+.course .blue i {
+  background: var(--blue);
+}
+.course textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 150px;
+}
+.course .pill {
+  background: #173753;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  color: #b8dcff;
+}
+.course .summary {
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+.el-dialog.course-dialog {
+  width: min(96vw, 1100px);
+  background: #102542;
+  border-radius: 12px;
+}
+.course-dialog .el-dialog__title {
+  color: white;
+}
+.course-dialog .el-dialog__body {
+  padding: 12px 20px 20px;
+}
+.course-dialog .course {
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .course .box {
+    padding: 14px;
+  }
+  .course .stat {
+    flex-basis: 130px;
+  }
+  .course .row {
+    gap: 8px;
+  }
+}

@@ -1,13 +1,12 @@
 <template>
   <div id="app">
-    <StarryBackground/>
-    <Header />
+    <StarryBackground />
+    <Header v-if="$route.name !== 'Index'" />
     <div id="main">
       <!-- 原先是 0.5s 缩小 + 0.5s 放大的 out-in 过渡，切页要等 1 秒，容易让人以为没点中而再点一次 -->
       <transition name="page" mode="out-in">
         <router-view></router-view>
       </transition>
-      <AssistantDrawer />
     </div>
   </div>
 </template>
@@ -15,18 +14,16 @@
 <script>
 import StarryBackground from "@/components/StarryBackground.vue";
 import Header from "@/components/Header.vue";
-import AssistantDrawer from "@/components/assistant/AssistantDrawer.vue";
 export default {
-  components:{
+  components: {
     StarryBackground,
     Header,
-    AssistantDrawer
-  }
-}
+  },
+};
 </script>
 
 <style lang="less" scoped>
-#main{
+#main {
   padding: 12px clamp(8px, 1.2vw, 16px) 16px;
   box-sizing: border-box;
   width: 100%;
@@ -41,7 +38,7 @@ export default {
   opacity: 0;
   transform: translateY(6px);
 }
-*{
+* {
   position: relative;
   padding: 0;
   margin: 0;
@@ -96,31 +93,6 @@ video {
   border-radius: 3px;
 }
 
-/* Element 确认框（$confirm）深色适配，与系统整体配色一致 */
-body .el-message-box {
-  max-width: calc(100vw - 32px);
-  background: #0a1a3a;
-  border: 1px solid rgba(82, 162, 228, 0.55);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
-}
-body .el-message-box__title {
-  color: #e5f1ff;
-}
-body .el-message-box__content,
-body .el-message-box__message p {
-  color: #c9dcf2;
-  line-height: 1.7;
-  /* 允许消息中使用换行 */
-  white-space: pre-line;
-}
-body .el-message-box__headerbtn .el-message-box__close {
-  color: #8fb3d9;
-}
-body .el-message-box__btns .el-button--default:not(.el-button--primary):not(.el-button--danger) {
-  background: transparent;
-  border-color: rgba(82, 162, 228, 0.6);
-  color: #9fd3ff;
-}
 body .v-modal {
   opacity: 0.6;
   background: #000;

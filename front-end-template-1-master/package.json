@@ -4,18 +4,14 @@
   "private": true,
   "scripts": {
     "serve": "vue-cli-service serve",
-    "build": "vue-cli-service build",
-    "test:assistant": "node --test ../tests/assistant-ui.test.mjs"
+    "build": "vue-cli-service build"
   },
   "dependencies": {
     "@jiaminghi/data-view": "^2.10.0",
     "axios": "^1.5.0",
     "core-js": "^3.6.5",
-    "dompurify": "^3.5.0",
     "echarts": "^5.4.0",
-    "echarts-wordcloud": "^2.1.0",
     "element-ui": "^2.15.14",
-    "marked": "^4.3.0",
     "particles.js": "^2.0.0",
     "socket.io-client": "^4.5.4",
     "vue": "^2.6.11",

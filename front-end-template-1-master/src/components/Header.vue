@@ -1,7 +1,7 @@
 <template>
-  <header id="header">
+  <header id="header" :class="{ 'board-header': compact }">
     <div id="header-left">
-      <h1 title="医疗疾病数据分析大屏可视化系统">医疗疾病数据分析大屏可视化系统</h1>
+      <h1 :title="title">{{ title }}</h1>
     </div>
     <nav id="header-nav" ref="nav">
       <!-- 整个胶囊都是 router-link，点击任意位置都会跳转（原先只有文字区域可跳转，点到边缘需要点两次） -->
@@ -26,6 +26,10 @@
 
 <script>
 export default {
+  props: {
+    title: { type: String, default: "中医医案数据观测台" },
+    compact: { type: Boolean, default: false },
+  },
   data() {
     return {
       routerLink: [],
@@ -189,6 +193,16 @@ export default {
   white-space: nowrap;
 }
 
+#header.board-header {
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 0 9px;
+
+  .header-nav-item {
+    padding-inline: clamp(8px, 1vw, 16px);
+  }
+}
+
 @media (max-width: 1440px) {
   .header-nav-item,
   #header-time {
@@ -220,6 +234,9 @@ export default {
   }
   .header-nav-item {
     padding: 7px 14px;
+  }
+  #header.board-header {
+    gap: 6px;
   }
 }
 </style>

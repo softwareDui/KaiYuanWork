@@ -1,0 +1,27 @@
+"""Run with python -m medical_app.scheduler after the web service has initialized."""
+
+import logging
+import time
+from .db import connect
+from .tcm_dataset import collect, now
+
+
+def run():
+    collect("initial")
+    print("自动采集服务已启动，请在医案管理中开启自动采集。", flush=True)
+    while True:
+        try:
+            collect("auto")
+        except Exception:
+            logging.exception("采集失败，稍后重试")
+            try:
+                with connect() as c, c.cursor() as q:
+                    q.execute("UPDATE tcm_state SET failed=1,scheduler_seen=%s WHERE id=1", (now(),))
+                    c.commit()
+            except Exception:
+                logging.exception("状态更新失败")
+        time.sleep(10)
+
+
+if __name__ == "__main__":
+    run()

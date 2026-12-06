@@ -14,7 +14,8 @@ __pycache__/
 *.py[cod]
 dist/
 
-# Old runtime installers and the unavailable legacy BERT LFS object
-/python-3.8.0-amd64.exe
-/node-v12.16.1-x64.msi
-/machine/bert-base-chinese/pytorch_model.bin
+data/
+.acl-recovery/
+
+
+delivery/

@@ -19,13 +19,13 @@ const routes = [{
     path: '/pred',
     name: 'Pred',
     component: Pred,
-    meta: { name: "在线预测" }
+    meta: { name: "疾病预测" }
 }, 
 {
     path: '/tableData',
     name: 'TableData',
     component: TableData,
-    meta: { name: "数据管理" }
+    meta: { name: "医案管理" }
 },
 {
     path: '/report',
@@ -37,7 +37,7 @@ const routes = [{
     path: '/ai-chat',
     name: 'AiChat',
     component: AiChat,
-    meta: { name: "AI医疗助手" }
+    meta: { name: "分析助手" }
 },
 {
     path: '/group-compare',

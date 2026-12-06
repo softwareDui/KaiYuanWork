@@ -1,1721 +1,452 @@
 <template>
-  <div class="home">
-    <dv-border-box-10 class="outer-border">
-      <div class="naca">
-        <!-- 顶部装饰：两侧线条可伸缩，窄屏自动隐藏，不再固定 1400px 总宽 -->
-        <div class="index-header">
-          <div class="deco-row">
-            <dv-decoration-10 class="deco-line" />
-            <dv-decoration-8 class="deco-wing" :color="['#568aea', '#000000']" />
-            <div class="deco-title">可视化平台</div>
-            <dv-decoration-8 class="deco-wing" :reverse="true" :color="['#568aea', '#000000']" />
-            <dv-decoration-10 class="deco-line deco-line--rev" />
-          </div>
-          <dv-decoration-5 class="deco-5" :color="['#568aea', '#000000']" />
-        </div>
+  <main ref="board" class="tcm-home insights" aria-label="中医医案数据观测台">
+    <dv-border-box-10 class="outer-frame" :color="['#366ab4', '#4796e8']">
+      <div class="board-shell">
+        <Header v-if="$route.name === 'Index'" title="中医医案数据观测台" compact />
 
-        <!-- 筛选栏：可换行 -->
-        <div class="filter-bar" @click.stop>
-          <div
-            v-for="f in filterDefs"
-            :key="f.key"
-            class="filter-group filter-dropdown"
-            :class="{ open: openDropdown === f.key }"
-          >
-            <div class="filter-header" @click.stop="toggleDropdown(f.key)">
-              <span class="filter-label">{{ f.label }}</span>
-              <div class="filter-display" :class="{ 'long-display': f.key === 'disease' }" :title="getDisplayText(f.key)">
-                {{ getDisplayText(f.key) }}
-              </div>
-              <span class="filter-arrow">▼</span>
-            </div>
-            <div class="filter-panel" v-if="openDropdown === f.key">
-              <label class="filter-panel-item">
-                <input type="checkbox" :checked="filters[f.key].length === 0" @change="setAll(f.key)" />
-                全部
-              </label>
-              <label v-for="opt in f.options" :key="opt.value" class="filter-panel-item">
-                <input
-                  type="checkbox"
-                  :checked="filters[f.key].includes(opt.value)"
-                  @change="toggleOption(f.key, opt.value)"
-                />
-                {{ opt.label }}
-              </label>
-            </div>
+        <div class="toolbar" aria-label="医案筛选与收录概况">
+          <div class="filter-group" aria-label="性别筛选">
+            <button v-for="item in sexes" :key="item[0]" type="button" :aria-pressed="sex === item[0]"
+              @click="setSex(item[0])">{{ item[1] }}</button>
           </div>
-
-          <div class="filter-actions">
-            <button class="filter-reset" @click="resetFilters">重置筛选</button>
-            <button class="fullscreen-btn" @click="toggleFullScreen">
-              {{ isFullscreen ? "退出全屏" : "全屏展示" }}
-            </button>
+          <button v-if="active" type="button" class="active-filter" @click="choose(null)">
+            {{ active.label }} {{ data ? " · "+format(data.count)+" 条 · 清除" : "×" }}
+          </button>
+          <div class="batch-controls">
+            <span v-if="progress" class="batch-status">累计收录 <b>{{ format(progress.total) }} 条医案</b><span v-if="data && !active && sex"> · 筛选 {{ format(data.count) }} 条</span></span>
+            <button v-if="data" type="button" class="fullscreen" :disabled="loading" @click="openList">查看明细</button>
+            <button type="button" class="fullscreen" @click="$router.push('/tableData')">采集管理</button>
+            <button type="button" class="fullscreen" @click="toggleFullscreen">{{ fullscreen ? "退出全屏" : "全屏" }}</button>
           </div>
         </div>
-
-        <div class="index-content">
-          <!-- 左列 -->
-          <section class="col col-left">
-            <dv-border-box-12 class="panel">
-              <div class="panel-inner">
-                <div class="title">各年龄段记录构成比 <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('age')">解释这张图</button></div>
-                <div ref="ageChart" class="chart chart-age"></div>
-              </div>
-            </dv-border-box-12>
-
-            <dv-border-box-8 class="panel">
-              <div class="panel-inner">
-                <div class="title">
-                  病种构成
-                  <select v-model="assistantDisease" class="assistant-disease" aria-label="要解释的病种"><option value="">全部病种</option><option v-for="item in fullDiseaseStats" :key="item.name" :value="item.name">{{ item.name }}</option></select>
-                  <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('disease', assistantDisease || null)">解释这张图</button>
-                  <button v-if="tracking && tracking.currentVersion" class="trace-entry-btn" :disabled="loading" @click="askAssistant('disease', assistantDisease || centerData.maxType, true)">解释这次变化</button>
-                  <span class="title-sub">点击病种可追踪变化</span>
-                  <button
-                    v-if="fullDiseaseStats.length"
-                    class="trace-entry-btn"
-                    @click="openChangeTrace(centerData.maxType || fullDiseaseStats[0].name, 'share')"
-                  >
-                    变化追踪 ↗
-                  </button>
-                </div>
-                <div ref="diseaseRadar" class="chart chart-radar"></div>
-                <div v-if="diseaseDeltaList.length" class="disease-delta-strip">
-                  <span
-                    v-for="item in diseaseDeltaList"
-                    :key="item.name"
-                    class="disease-analysis-item"
-                    ><button
-                      class="disease-delta-pill"
-                    :title="`点击追踪【${item.name}】变化`"
-                    @click="openChangeTrace(item.name, 'share')"
-                  >
-                    <span class="dd-name">{{ item.name }}</span>
-                    <span class="dd-share">{{ item.share }}%</span>
-                    <span v-if="item.deltaPp != null" :class="['dd-delta', item.deltaClass]">
-                      {{ item.deltaPp > 0 ? "+" : ""
-                        }}{{ item.deltaPp.toFixed(2) }}pp
-                    </span>
-                  </button
-                    ><button
-                      class="trace-entry-btn"
-                      :disabled="loading"
-                      @click="askAssistant('disease', item.name, true)"
-                    >
-                      解释这次变化
-                    </button></span
-                  >
-                </div>
-              </div>
-            </dv-border-box-8>
-
-            <dv-border-box-3 class="panel panel-grow">
-              <div class="panel-inner panel-inner--cases">
-                <div class="title">
-                  病例列表
-                  <span class="title-sub">共 {{ casesData.length }} 条</span>
-                </div>
-                <div class="cases-scroll">
-                  <table class="cases-table">
-                    <thead>
-                      <tr>
-                        <th>编号</th>
-                        <th>求诊类型</th>
-                        <th>性别</th>
-                        <th>年龄</th>
-                        <th>身高</th>
-                        <th>体重</th>
-                        <th>患病时长</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="(c, i) in casesData" :key="c[0] != null ? c[0] : i">
-                        <td>{{ c[0] }}</td>
-                        <td class="td-strong">{{ c[1] }}</td>
-                        <td>{{ c[2] }}</td>
-                        <td>{{ c[3] }}</td>
-                        <td>{{ c[10] }}</td>
-                        <td>{{ c[11] }}</td>
-                        <td class="td-ellipsis" :title="c[12]">{{ c[12] }}</td>
-                      </tr>
-                      <tr v-if="!casesData.length">
-                        <td colspan="7" class="td-empty">暂无符合条件的病例</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </dv-border-box-3>
-          </section>
-
-          <!-- 右列 -->
-          <section class="col col-center">
-            <div class="above">
-              <div class="aboveOne">
-                <div class="block">
-                  <div class="title">
-                    疾病数据信息
-                    <button
-                      v-if="tracking && tracking.currentVersion"
-                      class="version-pill-btn"
-                      :title="`计算版本 ${tracking.currentVersion.versionLabel}（${tracking.currentVersion.createdAt || ''}），点击进入变化追踪`"
-                      @click="openChangeTrace(centerData.maxType, 'count')"
-                    >
-                      {{ tracking.currentVersion.versionLabel }} · 变化追踪 ↗
-                    </button>
-                  </div>
-                  <div class="kpi-grid">
-                    <div
-                      v-for="k in kpiList"
-                      :key="k.label"
-                      :class="['kpi-card', { 'kpi-card--clickable': !!k.traceTarget },
-                      ]"
-                      @click="k.traceTarget && openChangeTrace(k.traceTarget, k.traceMetric)"
-                    >
-                      <div class="kpi-value" :title="String(k.value)">{{ k.value === "" || k.value == null ? "—" : k.value }}</div>
-                      <div class="kpi-label">
-                        {{ k.label }}
-                        <span v-if="k.deltaText" :class="['kpi-delta', k.deltaClass]">{{ k.deltaText }}</span>
-                      </div>
-                      <button
-                        v-if="k.traceTarget"
-                        class="trace-entry-btn"
-                        :disabled="loading"
-                        @click.stop="
-                          askAssistant(
-                            'disease',
-                            k.traceMetric === 'count' ? null : k.traceTarget,
-                            true,
-                            k.traceMetric
-                          )
-                        "
-                      >
-                        解释这次变化
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="block">
-                  <div class="title">男女性别记录构成比 <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('gender')">解释这张图</button></div>
-                  <div class="gender-row">
-                    <div class="gender-item">
-                      <dv-active-ring-chart :config="config2" class="gender-ring" />
-                      <div class="gender-caption"><i class="dot dot-male"></i>男性病种分布</div>
-                    </div>
-                    <div class="gender-item">
-                      <dv-water-level-pond :config="config4" class="gender-pond" />
-                      <div class="gender-caption">男 {{ genderRatio.male }}% · 女 {{ genderRatio.female }}%</div>
-                    </div>
-                    <div class="gender-item">
-                      <dv-active-ring-chart :config="config3" class="gender-ring" />
-                      <div class="gender-caption"><i class="dot dot-female"></i>女性病种分布</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="aboveTwo">
-                <dv-border-box-9 class="panel" :color="['#568aea']">
-                  <div class="panel-inner">
-                    <div class="title">
-                      科室记录构成比
-                      <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('department')">解释这张图</button>
-                      <span class="title-sub">前 {{ deptTopN }} 名</span>
-                    </div>
-                    <div ref="deptChart" class="chart chart-dept"></div>
-                  </div>
-                </dv-border-box-9>
-                <dv-border-box-1 class="panel">
-                  <div class="panel-inner">
-                    <div class="title">病种频次云图 <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('disease')">解释这张图</button></div>
-                    <div ref="wordChart" class="chart chart-word"></div>
-                  </div>
-                </dv-border-box-1>
-              </div>
-            </div>
-
-            <div class="below">
-              <dv-border-box-13 class="panel panel-grow">
-                <div class="panel-inner">
-                  <div class="title">
-                    各病种平均身高 / 体重
-                    <button class="trace-entry-btn" :disabled="loading" @click="askAssistant('body')">解释这张图</button>
-                    <span class="title-sub">点击柱子可按病种筛选</span>
-                  </div>
-                  <div ref="bodyChart" class="chart chart-body"></div>
-                </div>
-              </dv-border-box-13>
-            </div>
-          </section>
+        <div v-if="error" role="alert" class="notice">
+          {{ error }} <button type="button" @click="refresh">重试</button>
         </div>
+        <p v-if="loading && !data" class="notice" role="status">正在读取医案…</p>
+
+        <div v-if="data" class="board-grid" :aria-busy="loading">
+          <BoardPanel class="age-panel" frame="dv-border-box-1" title="年龄与性别"
+            hint="各年龄段病例数 · 点击柱形筛选" symbol="◫">
+            <BoardChart :options="charts.age" label="按性别分组的年龄段病例柱状图" @choose="choose" />
+          </BoardPanel>
+
+          <dv-border-box-8 class="flow-panel board-panel" :color="['#5397eb', '#74e1ff']" :dur="9">
+            <section class="flow-content">
+              <div class="findings">
+                <button v-for="f in findings" :key="f.title" type="button" :aria-pressed="isActive(f.type,f.values)" :title="f.note" @click="select(f.type,f.values,f.name)">
+                  <b>{{ f.title }}</b>
+                  <strong>{{ f.stat }}</strong>
+                  <template v-if="f.bars">
+                    <span v-for="[label,value] in f.bars" :key="label" class="compare">{{ label }}<i><em :style="{width:value}"></em></i>{{ value }}</span>
+                  </template>
+                  <span v-else>{{ f.note }}</span>
+                  <small>{{ isActive(f.type,f.values) ? "取消筛选" : active ? "切换筛选" : "查看 "+format(f.count)+" 条医案" }}</small>
+                </button>
+              </div>
+              <header><h2>证型 — 方剂 — 药味 <small>图中 {{ data.flow.cases }} 条医案</small></h2><p>依次选取高频证型、方剂和药味 · 线宽按药味关联次数计算 · 点击查找全部匹配医案</p></header>
+              <div class="flow-head" aria-hidden="true"><span>证型</span><span>方剂</span><span>药味</span></div>
+              <BoardChart class="flow-chart" :options="charts.flow" label="证型方剂药味桑基图" @choose="choose" />
+              <div v-if="data.flow.links.length" class="link-list">
+                <div><span>证型</span><span>方剂</span><span>图中医案</span><span>药味关联</span></div>
+                <button v-for="link in data.flow.links.filter(l=>l[0]===0).slice(0,3)" :key="JSON.stringify(link)" @click="choose(flowChoice(0,link[1],link[2]))">
+                  <span>{{link[1]}}</span><span>{{link[2]}}</span><span>{{data.flow.support[data.flow.links.indexOf(link)]}} 条</span><span>{{link[3]}} 次</span>
+                </button>
+              </div>
+            </section>
+          </dv-border-box-8>
+
+          <BoardPanel class="diagnosis-panel" frame="dv-border-box-1" title="诊断记录结构"
+            hint="仅统计记有证型或西医诊断的医案" symbol="◔">
+            <div class="diagnosis-layout">
+              <div class="diagnosis-keys">
+                <button v-for="(label, index) in diagnoses.slice(0,3)" :key="label" type="button" :disabled="!data.diagnosis[index]"
+                  :aria-pressed="isActive('diagnosis', [index])" @click="select('diagnosis', [index], label)">
+                  <i :style="{ background: diagnosisColors[index] }"></i><span>{{ label }}</span>
+                  <b>{{ data.diagnosis[index] }}</b>
+                </button>
+              </div>
+              <BoardChart :options="charts.diagnosis" label="诊断结构立体环形图" @choose="choose" />
+            </div>
+          </BoardPanel>
+
+          <BoardPanel class="radar-panel" frame="dv-border-box-13" title="主诉对比雷达"
+            hint="以各性别筛选病例数为分母" symbol="◎">
+            <BoardChart :options="charts.radar" label="主诉关键词分性别命中率雷达图" />
+          </BoardPanel>
+
+          <BoardPanel class="formula-panel" frame="dv-border-box-13" title="方剂构成"
+            hint="矩形面积对应方剂记录数" symbol="▦">
+            <BoardChart :options="charts.formulas" label="方剂构成矩形图" @choose="choose" />
+          </BoardPanel>
+
+          <BoardPanel class="symptoms-panel" frame="dv-border-box-9" title="主诉热点"
+            hint="按主诉中识别到的关键词计数" symbol="⌁">
+            <BoardRanks type="symptom" :items="symptomRanks" :ceiling="maxRank(symptomRanks)"
+              :active="activeValue('symptom')" @choose="choose" />
+          </BoardPanel>
+
+          <BoardPanel v-for="table in tables" :key="table.key" :class="table.area" frame="dv-border-box-7"
+            :title="table.title" :hint="table.hint" symbol="▦">
+            <div v-if="table.columns.length" class="matrix-scroll">
+              <table class="heat-table" :aria-label="table.title">
+                <thead><tr><th scope="col">{{ table.corner }}</th>
+                  <th v-for="word in table.columns" :key="word" scope="col">{{ word }}</th></tr></thead>
+                <tbody>
+                  <tr v-for="(name, i) in table.rows" :key="name">
+                    <th scope="row">{{ name }}</th>
+                    <td v-for="(cell, j) in table.cells[i]" :key="j" :data-heat="cell.level" :class="heatFocus(table.key,i,table.columns[j])">
+                      <button v-if="cell.count" type="button" :title="cell.tip"
+                        :aria-pressed="isActive(table.key, cell.values)"
+                        @click="select(table.key, cell.values, cell.label)">{{ cell.text }}</button>
+                      <span v-else :title="cell.tip">{{ cell.text }}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="heat-empty">当前筛选下暂无可展示的记录</p>
+            <div class="heat-legend">
+              <span v-for="(label, i) in table.legend" :key="label"><i :data-heat="heatLevels[i]"></i>{{ label }}</span>
+              <span><i data-heat="missing"></i>无数据 / 不适用</span>
+            </div>
+          </BoardPanel>
+
+          <dv-border-box-3 class="details-panel board-panel" :color="['#4e80ce', '#77c8f3']">
+            <details open>
+              <summary>医案明细 <small>已加载 {{ format(data.details.length) }} / {{ format(data.count) }} 条</small></summary>
+              <p v-if="!data.details.length" class="heat-empty">当前筛选没有匹配医案</p>
+              <div v-else ref="records" class="detail-scroll" tabindex="0" @scroll="onScroll">
+                <div class="record-list">
+                  <details v-for="r in data.details" :key="r.id">
+                    <summary><b>{{r.id}}</b> {{r.age===null?"—":r.age+"岁"}} {{r.sex}}
+                      <span>{{r.symptoms.join("、") || "—"}} · {{r.syndrome || "—"}}</span>
+                    </summary>方剂 {{r.formula || "—"}}
+                  </details>
+                </div>
+                <table aria-label="当前筛选的病例明细">
+                  <thead><tr><th scope="col">编号</th><th scope="col">年龄</th><th scope="col">性别</th>
+                    <th scope="col">主诉关键词</th><th scope="col">证型</th><th scope="col">方剂</th></tr></thead>
+                  <tbody><tr v-for="row in data.details" :key="row.id">
+                    <th scope="row" :title="row.id">{{ row.id.split('-').pop() }}</th>
+                    <td>{{ row.age === null ? "—" : row.age }}</td><td>{{ row.sex || "—" }}</td>
+                    <td>{{ row.symptoms.join("、") || "—" }}</td><td>{{ row.syndrome || "—" }}</td><td>{{ row.formula || "—" }}</td>
+                  </tr></tbody>
+                </table>
+                <button v-if="data.before && data.details.length < data.count" type="button"
+                  :disabled="paging || loading" @click="moreRecords">{{ paging ? "正在加载…" : pageError ? "加载失败，点击重试" : "加载更多" }}</button>
+              </div>
+            </details>
+          </dv-border-box-3>
+
+          <BoardPanel class="syndrome-panel" frame="dv-border-box-9" title="证型频次"
+            hint="按原始证型字段计数" symbol="≡">
+            <BoardRanks type="syndrome" :items="syndromeRanks" :ceiling="maxRank(syndromeRanks)"
+              :active="activeValue('syndrome')" @choose="choose" />
+          </BoardPanel>
+          <BoardPanel class="coverage-panel" frame="dv-border-box-9" title="常见药对"
+            hint="前五味高频药两两组合 · 占当前医案比例" symbol="▤">
+            <BoardRanks type="herbs" :items="pairs" :ceiling="maxRank(pairs)"
+              @choose="select('herbs', JSON.parse($event.values[0]), $event.label)" />
+          </BoardPanel>
+
+          <BoardPanel class="body-panel" frame="dv-border-box-13" title="各年龄段平均身高 / 体重"
+            hint="平均体重和平均身高分别按各自有效记录计算 · 点击年龄段筛选" symbol="▥">
+            <BoardChart :options="charts.body" label="年龄段平均体重柱状与平均身高折线双轴图" @choose="choose" />
+            <div class="age-shortcuts" aria-label="按年龄段筛选">
+              <button v-for="(label, index) in ages" :key="label" type="button" :aria-pressed="isActive('age', [index])"
+                @click="select('age', [index], label + ' 岁')">{{ label }}</button>
+            </div>
+          </BoardPanel>
+        </div>
+        <footer>同案共现不代表疗效或用药建议<details><summary>年龄差异怎么算？</summary>年龄差异比较热图中各组与其余已知年龄医案的主诉提及率，双方各至少30条且该组提及至少10条，取最大正差（超过1个百分点）</details></footer>
       </div>
     </dv-border-box-10>
-
-    <transition name="fade">
-      <div v-if="loading" class="loading-mask">
-        <dv-loading>加载中...</dv-loading>
-      </div>
-    </transition>
-  </div>
+    <el-dialog :visible.sync="showList" title="当前医案明细" custom-class="course-dialog" append-to-body>
+      <CaseList v-if="showList" :scope="selection"/>
+    </el-dialog>
+  </main>
 </template>
 
 <script>
-import { observeCases } from "../api/caseUpdates";
-import { startChartAnalysis } from "../api/assistant";
-import { buildChartContext } from "../utils/assistantPresentation.mjs";
-import {
-  PALETTE,
-  TOOLTIP,
-  AXIS_LABEL,
-  AXIS_LINE,
-  SPLIT_LINE,
-  LEGEND_TEXT,
-  wrapLabel,
-  truncate,
-  tipRow,
-} from "@/utils/chartTheme";
+import CaseList from "../components/CaseList.vue";
+import http from "@/api/axios";
+import { observeCases } from "@/api/caseUpdates";
+import Header from "@/components/Header.vue";
+import BoardChart from "./tcm/BoardChart.vue";
+import BoardPanel from "./tcm/BoardPanel.vue";
+import BoardRanks from "./tcm/BoardRanks.vue";
+import { ages, diagnoses, diagnosisColors, chartOptions, flowChoice, percent } from "./tcm/charts";
+
+const heatLevels = ["zero", "low", "medium", "high", "peak"];
+const level = (value, limits) => value === 0 ? "zero" :
+  heatLevels[1 + limits.filter(limit => value >= limit).length];
 
 export default {
-  name: "Index",
+  components: { CaseList, Header, BoardChart, BoardPanel, BoardRanks },
   data() {
     return {
-      loading: true,
-      casesData: [],
-      centerData: {
-        maxNum: "",
-        maxType: "",
-        maxDep: "",
-        maxHos: "",
-        maxAge: "",
-        minAge: "",
-      },
-      overview: null,
-      tracking: null,
-      assistantDisease: "",
-      pieData: [],
-      fullDiseaseStats: [],
-      circleData: [],
-      lastData: { xData: [], y1Data: [], y2Data: [], heightValid: [], weightValid: [],
-      },
-      deptTopN: 8,
-      genderRatio: { male: 0, female: 0 },
-      // 前端筛选条件（多选，空数组表示“全部”）
-      filters: { age: [], gender: [], disease: [], time: [] },
-      // 标签与图表中的年龄段名称保持一致（取值仍按后端约定）
-      ageOptions: [
-        { value: "0-10", label: "0-9岁" },
-        { value: "10-20", label: "10-19岁" },
-        { value: "20-30", label: "20-29岁" },
-        { value: "30-40", label: "30-39岁" },
-        { value: "40-50", label: "40-49岁" },
-        { value: "50-60", label: "50-59岁" },
-        { value: "60+", label: "60岁以上" },
-      ],
-      diseaseOptions: [],
-      timeOptions: [],
-      isFullscreen: false,
-      openDropdown: null,
-      config2: {
-        lineWidth: 14,
-        radius: "58%",
-        activeRadius: "66%",
-        activeTimeGap: 2500,
-        digitalFlopStyle: { fontSize: 13, fill: "#fff" },
-        data: [{ name: "加载中", value: 1 }],
-      },
-      config3: {
-        lineWidth: 14,
-        radius: "58%",
-        activeRadius: "66%",
-        activeTimeGap: 2500,
-        digitalFlopStyle: { fontSize: 13, fill: "#fff" },
-        data: [{ name: "加载中", value: 1 }],
-      },
-      config4: {
-        data: [0],
-        shape: "roundRect",
-        formatter: "{value}%",
-      },
+      showList:false, selection:null, paging:false, pageError:false, ages, diagnoses, diagnosisColors, heatLevels, sexes: [["", "全部"], ["女", "女性"], ["男", "男性"]],
+      sex: "", active: null, data: null, progress: null, loading: true,
+      fullscreen: false, error: "",
     };
   },
   computed: {
-    filterDefs() {
-      return [
-        { key: "age", label: "年龄", options: this.ageOptions },
-        {
-          key: "gender",
-          label: "性别",
-          options: [
-            { value: "男", label: "男" },
-            { value: "女", label: "女" },
-          ],
-        },
-        {
-          key: "disease",
-          label: "疾病类型",
-          options: this.diseaseOptions.map((d) => ({ value: d, label: d })),
-        },
-        {
-          key: "time",
-          label: "时间",
-          options: this.timeOptions.map((d) => ({ value: d, label: d })),
-        },
-      ];
+    charts() { return this.data ? chartOptions(this.data) : {}; },
+    pairs() {
+      const {counts, words} = this.data.herbs;
+      return counts.flatMap((row,i) => row.slice(0,i).map((count,j) => ({
+        key: JSON.stringify([words[i],words[j]]), label: words[i]+"·"+words[j], count,
+        display: (100*count/this.data.count).toFixed(1)+"%"
+      }))).filter(x=>x.count).sort((a,b)=>b.count-a.count).slice(0,6);
     },
-    kpiList() {
-      const c = this.centerData;
-      const tr = this.tracking;
-      const hasCmp = tr && tr.hasComparison;
-      let totalDeltaText = "";
-      let totalDeltaClass = "";
-      if (hasCmp && tr.totalDelta != null) {
-        const td = Number(tr.totalDelta);
-        totalDeltaText = td > 0 ? `+${td}条` : td < 0 ? `${td}条` : "持平";
-        totalDeltaClass = td > 0 ? "kd-up" : td < 0 ? "kd-down" : "kd-flat";
-      }
-      let topDeltaText = "";
-      let topDeltaClass = "";
-      if (hasCmp && c.maxType && tr.diseaseDeltas && tr.diseaseDeltas[c.maxType]) {
-        const pp = tr.diseaseDeltas[c.maxType].shareDeltaPp;
-        if (pp != null) {
-          topDeltaText = `${pp > 0 ? "+" : ""}${pp.toFixed(2)}pp`;
-          topDeltaClass = pp > 0 ? "kd-up" : pp < 0 ? "kd-down" : "kd-flat";
-        }
-      }
-      return [
-        {
-          label: "数据数量",
-          value: c.maxNum,
-          deltaText: totalDeltaText,
-          deltaClass: totalDeltaClass,
-          traceTarget: c.maxType || (this.fullDiseaseStats[0] && this.fullDiseaseStats[0].name) || "",
-          traceMetric: "count",
-        },
-        {
-          label: "收录最多病种",
-          value: c.maxType,
-          deltaText: topDeltaText,
-          deltaClass: topDeltaClass,
-          traceTarget: c.maxType || "",
-          traceMetric: "share",
-        },
-        { label: "收录最多科室", value: c.maxDep },
-        { label: "最大患者年龄", value: c.maxAge },
-        { label: "最小患者年龄", value: c.minAge },
-        { label: "收录最多医院", value: c.maxHos },
-      ];
-    },
-    diseaseDeltaList() {
-      const items = this.overview && this.overview.disease && this.overview.disease.items;
-      if (!items || !items.length) return [];
-      const tr = this.tracking;
-      const deltas = (tr && tr.diseaseDeltas) || {};
-      const hasCmp = !!(tr && tr.hasComparison);
-      return items.slice(0, 7).map((it) => {
-        const d = deltas[it.name];
-        const pp = hasCmp && d && d.shareDeltaPp != null ? Number(d.shareDeltaPp) : null;
-        return {
-          name: it.name,
-          share: it.share != null ? Number(it.share).toFixed(1) : "0.0",
-          deltaPp: pp,
-          deltaClass: pp > 0 ? "dd-up" : pp < 0 ? "dd-down" : "dd-flat",
-        };
-      });
-    },
-  },
-  methods: {
-    async askAssistant(topic, targetDisease = null, changes = false,
-      metric = "share"
-    ) {
-      if (this.loading || !this.overview || !this.overview.analysisContext) return;
-      const context = buildChartContext(this.overview, this.tracking, { topic, targetDisease,
-        changes,
-        metric,
-      });
-      const label = metric === "count" ? "病例数" : "病例构成比";
-      try { await startChartAnalysis(context, changes ? `请解释${targetDisease || "所选病例"
-              }这次${label}变化，以及相关批次的影响。` : `请分析当前${
-                {age: "年龄分布",disease: "病种构成",gender: "性别分布",department: "科室构成",body: "身高体重",
-                }[topic]}图表${targetDisease ? "，重点解释" +targetDisease+ "的数量和占比"
-                  : ""
-              }。`); }
-      catch(error) { this.$message.error(
-          (error.response && error.response.data.message) ||
-            "读取图表数据失败，请重试"
-        ); }
-    },
-    // ---------------- 筛选 ----------------
-    applyFilters() {
-      this.fetchHomeData();
-    },
-    buildQueryParams() {
-      const params = {};
-      if (this.filters.age.length) params.ageBand = this.filters.age.join(",");
-      if (this.filters.gender.length) params.gender = this.filters.gender.join(",");
-      if (this.filters.disease.length) params.disease = this.filters.disease.join(",");
-      if (this.filters.time.length) params.time = this.filters.time.join(",");
-      return params;
-    },
-    resetFilters() {
-      this.filters = { age: [], gender: [], disease: [], time: [] };
-      this.openDropdown = null;
-      this.applyFilters();
-    },
-    setAll(field) {
-      this.filters[field] = [];
-      this.applyFilters();
-    },
-    toggleOption(field, value) {
-      const arr = this.filters[field] || [];
-      const next = arr.includes(value) ? arr.filter((v) => v !== value) : [...arr, value];
-      this.$set(this.filters, field, next);
-      this.applyFilters();
-    },
-    getDisplayText(field) {
-      const arr = this.filters[field] || [];
-      if (!arr.length) return "全部";
-      if (field === "age") {
-        const map = {};
-        this.ageOptions.forEach((o) => (map[o.value] = o.label));
-        return arr.map((v) => map[v] || v).join("、");
-      }
-      return arr.join("、");
-    },
-    toggleDropdown(field) {
-      this.openDropdown = this.openDropdown === field ? null : field;
-    },
-    closeDropdown() {
-      this.openDropdown = null;
-    },
-    // 图表上的年龄段名称（如 "30-39岁"、"60岁以上"）转换为筛选取值
-    ageNameToBand(name) {
-      const low = parseInt(name, 10);
-      if (Number.isNaN(low)) return null;
-      return low >= 60 ? "60+" : `${low}-${low + 10}`;
-    },
-    toggleFullScreen() {
-      const doc = window.document;
-      const el = doc.documentElement;
-      const request =
-        el.requestFullscreen || el.mozRequestFullScreen || el.webkitRequestFullScreen || el.msRequestFullscreen;
-      const cancel =
-        doc.exitFullscreen || doc.mozCancelFullScreen || doc.webkitExitFullscreen || doc.msExitFullscreen;
-      if (!doc.fullscreenElement && request) {
-        request.call(el);
-      } else if (cancel) {
-        cancel.call(doc);
-      }
-    },
-    onFullscreenChange() {
-      this.isFullscreen = !!document.fullscreenElement;
-    },
-
-    openChangeTrace(targetDisease, metric = "share") {
-      const query = {
-        target: targetDisease || this.centerData.maxType || "",
-        metric,
-      };
-      if (this.tracking && this.tracking.currentVersion) {
-        query.to = this.tracking.currentVersion.id;
-        if (this.tracking.previousVersion) {
-          query.from = this.tracking.previousVersion.id;
-        }
-      }
-      if (this.filters.age.length) query.f_age = this.filters.age.join(",");
-      if (this.filters.gender.length) query.f_gender = this.filters.gender.join(",");
-      if (this.filters.disease.length) query.f_disease = this.filters.disease.join(",");
-      if (this.filters.time.length) query.f_time = this.filters.time.join(",");
-      this.$router.push({ path: "/change-trace", query });
-    },
-    restoreFiltersFromRoute() {
-      const q = this.$route.query || {};
-      const split = (val) =>
-        val ? String(val).split(",").filter(Boolean) : [];
-      if (q.f_age || q.f_gender || q.f_disease || q.f_time) {
-        this.filters = {
-          age: split(q.f_age),
-          gender: split(q.f_gender),
-          disease: split(q.f_disease),
-          time: split(q.f_time),
-        };
-      }
-    },
-    // ---------------- 数据 ----------------
-    applyOverview(overview, casesList) {
-      this.overview = overview;
-      this.tracking = (overview && overview.tracking) || null;
-      this.casesData = casesList || [];
-      const kpi = overview.kpi || {};
-      const nz = (v) => (v === null || v === undefined ? "" : v);
-
-      this.centerData = {
-        maxNum: overview.total,
-        maxType: kpi.maxType || "",
-        maxDep: kpi.maxDepartment || "",
-        maxHos: kpi.maxHospital || "",
-        maxAge: nz(kpi.maxAge),
-        minAge: nz(kpi.minAge),
-      };
-
-      this.pieData = (overview.age.bins || []).map((i) => ({ name: i.name, value: i.value,
-      }));
-      this.fullDiseaseStats = (overview.disease.items || []).map((i) => ({ name: i.name, value: i.value,
-      }));
-      if (!this.fullDiseaseStats.some(
-          (item) =>item.name===this.assistantDisease)) this.assistantDisease= "";
-
-      const gItems = overview.gender.items || {};
-      this.config2 = { ...this.config2, data: gItems.male && gItems.male.length ? gItems.male : [{ name: "无", value: 0 }],
-      };
-      this.config3 = { ...this.config3, data: gItems.female && gItems.female.length ? gItems.female : [{ name: "无", value: 0 }],
-      };
-
-      // ratio 后端约定为 [女, 男]
-      const ratio = overview.gender.ratio || [0, 0];
-      const female = Number(ratio[0]) || 0;
-      const male = Number(ratio[1]) || 0;
-      this.genderRatio = { male, female };
-      const maleBigger = male >= female;
-      this.config4 = {
-        ...this.config4,
-        data: [maleBigger ? male : female],
-        formatter: (maleBigger ? "男 " : "女 ") + "{value}%",
-      };
-
-      this.circleData = (overview.department.items || [])
-        .map((i) => ({ name: i.name, value: i.value, share: i.share }))
-        .sort((a, b) => b.value - a.value);
-
-      const body = overview.body.items || [];
-      this.lastData = {
-        xData: body.map((i) => i.name),
-        y1Data: body.map((i) => i.height),
-        y2Data: body.map((i) => i.weight),
-        heightValid: body.map((i) => i.heightValid),
-        weightValid: body.map((i) => i.weightValid),
-      };
-
-      this.$nextTick(() => this.renderAll());
-    },
-    async fetchHomeData(refreshOptions = false) {
-      const seq = (this.homeSeq = (this.homeSeq || 0) + 1);
-      this.loading = true;
-      try {
-        const res = await this.$http.get("/getHomeData", { params: this.buildQueryParams(),
+    findings() {
+      const d=this.data, out=[];
+      const sum=a=>a.reduce((x,y)=>x+y,0);
+      const rate=(n,t)=>(100*n/t).toFixed(1)+"%";
+      const add=(title,type,values,name,note,stat,count,bars)=>out.push({title,type,values,name,note,stat,count,bars});
+      const bands=d.ages.map(sum), total=sum(bands), peak=Math.max(...bands), i=bands.indexOf(peak);
+      if(peak) add(ages[i]+" 岁医案最多","age",[i],ages[i]+" 岁","占年龄已知的 "+this.format(total)+" 条医案",rate(peak,total),peak);
+      let best=null;
+      d.heat.words.forEach((word,j)=>{
+        const hits=d.heat.counts.map(row=>row[j]), all=sum(hits);
+        bands.forEach((n,k)=>{
+          const h=hits[k], rest=total-n;
+          if(n<30 || rest<30 || h<10) return;
+          const gap=h/n-(all-h)/rest;
+          if(gap>0.01 && (!best || gap>best.gap)) best={gap,k,word,h,n,other:(100*(all-h)/rest).toFixed(2)+"%"};
         });
-        const data = res.data;
-
-        // 疾病/时间下拉选项只取一次全量，避免筛选后选项收缩
-        if (refreshOptions || !this.diseaseOptions.length || !this.timeOptions.length) {
-          const base = await this.$http.get("/getHomeData");
-          const rows = (base.data && base.data.casesData) || [];
-          this.diseaseOptions = Array.from(new Set(rows.map((r) => r[1]).filter(Boolean)));
-          this.timeOptions = Array.from(new Set(rows.map((r) => r[4]).filter(Boolean))).sort();
-        }
-
-        if (seq !== this.homeSeq) return;
-        this.applyOverview(data.overview, data.casesData);
-      } catch (e) {
-        console.error("获取大屏数据失败：", e);
-      } finally {
-        if (seq === this.homeSeq) this.loading = false;
+      });
+      if(best) {
+        const {k,word,h,n,other}=best;
+        add(ages[k]+" 岁更常提到"+word,"ageSymptom",[k,word],ages[k]+" 岁 · "+word,(100*h/n).toFixed(2)+"%"+"（"+h+"/"+n+"） · 其他年龄 "+other,"高 "+(100*best.gap).toFixed(1)+" 个百分点",h,[[ages[k]+" 岁",(100*h/n).toFixed(2)+"%"],["其他年龄",other]]);
+      } else if(d.count && this.active && this.active.type==="ageSymptom") {
+        add("正在查看","ageSymptom",this.active.values,this.active.label,this.active.label,this.format(d.count)+" 条",d.count);
+      } else if(d.symptoms.length) {
+        const [word,n]=d.symptoms[0];
+        add("最常见的主诉关键词","symptom",[word],word,word,rate(n,d.count),n);
       }
+      const pair=this.pairs[0];
+      if(pair) add(pair.label+" 最常同见","herbs",JSON.parse(pair.key),pair.label,"比较前五味高频药的组合",pair.display,pair.count);
+      return out;
     },
-
-    // ---------------- 图表 ----------------
-    // 获取（或首次创建）图表实例；容器尚无尺寸时返回 null，稍后重试
-    getChart(key) {
-      const dom = this.$refs[key];
-      if (!dom || !dom.clientWidth || !dom.clientHeight) return null;
-      let chart = this.charts[key];
-      if (chart && chart.getDom() !== dom) {
-        chart.dispose();
-        chart = null;
-      }
-      if (!chart) {
-        chart = this.$echarts.init(dom);
-        this.charts[key] = chart;
-        if (this.resizeObserver) this.resizeObserver.observe(dom);
-      }
-      return chart;
+    symptomRanks() { return this.ranks(this.data.symptoms); },
+    syndromeRanks() { return this.ranks(this.data.syndromes); },
+    tables() {
+      const { heat, herbs, ages: ageCounts } = this.data;
+      const maximum = Math.max(1, ...herbs.counts.flat());
+      return [{
+        key: "ageSymptom", area: "age-heat-panel", title: "年龄段主诉画像", corner: "年龄",
+        hint: "以对应年龄段的筛选病例数为分母", rows: ages, columns: heat.words,
+        legend: ["0%", "<10%", "10–<20%", "20–<40%", "≥40%"],
+        cells: heat.counts.map((row, i) => row.map((count, j) => {
+          const den = ageCounts[i].reduce((sum, value) => sum + value, 0);
+          const label = ages[i] + " 岁 · " + heat.words[j];
+          return { count, label, values: [String(i), heat.words[j]], text: percent(count, den),
+            level: den ? level(count / den, [.1, .2, .4]) : "missing",
+            tip: label + (den ? " · " + count + " / " + den + " 条" : " · 无病例") };
+        })),
+      }, {
+        key: "herbs", area: "herb-panel", title: "中药共现", corner: "药味",
+        hint: "按同一医案的药味共现次数统计", rows: herbs.words, columns: herbs.words,
+        legend: ["0 次", "低于最高值 25%", "25–<50%", "50–<75%", "≥75%"],
+        cells: herbs.counts.map((row, i) => row.map((count, j) => {
+          const label = herbs.words[i] + " ＋ " + herbs.words[j];
+          if (j >= i) return { count: 0, text: "—", level: "missing", tip: "对角线及重复组合不适用" };
+          return { count, label, values: [herbs.words[i], herbs.words[j]], text: count,
+            level: level(count / maximum, [.25, .5, .75]), tip: label + " · " + count + " 条" };
+        })),
+      }];
     },
-    renderAll(retry = 0) {
-      const results = [
-        this.renderAge(),
-        this.renderRadar(),
-        this.renderDept(),
-        this.renderWord(),
-        this.renderBody(),
-      ];
-      // 页面切换动画期间容器可能还没有尺寸，短暂重试
-      if (results.some((ok) => ok === false) && retry < 10) {
-        clearTimeout(this.renderRetryTimer);
-        this.renderRetryTimer = setTimeout(() => this.renderAll(retry + 1), 200);
-      }
-    },
-    renderAge() {
-      const chart = this.getChart("ageChart");
-      if (!chart) return false;
-      const data = this.pieData;
-      const total = data.reduce((s, i) => s + (i.value || 0), 0);
-      const narrow = chart.getWidth() < 360;
-      chart.setOption(
-        {
-          color: PALETTE,
-          tooltip: {
-            ...TOOLTIP,
-            trigger: "item",
-            formatter: (p) =>
-              `<b>${p.name}</b>` + tipRow(p.marker, "记录数", `${p.value} 条`) + tipRow("", "占比", `${p.percent}%`),
-          },
-          legend: {
-            orient: "vertical",
-            right: narrow ? 0 : "4%",
-            top: "middle",
-            icon: "circle",
-            itemWidth: 9,
-            itemHeight: 9,
-            itemGap: narrow ? 6 : 9,
-            textStyle: LEGEND_TEXT,
-            formatter: (name) => {
-              const item = data.find((d) => d.name === name);
-              const pct = item && total ? ((item.value / total) * 100).toFixed(1) : "0.0";
-              return `${name}  ${pct}%`;
-            },
-          },
-          series: [
-            {
-              name: "年龄占比",
-              type: "pie",
-              radius: ["46%", "72%"],
-              center: [narrow ? "30%" : "32%", "52%"],
-              avoidLabelOverlap: true,
-              itemStyle: { borderColor: "#071a3a", borderWidth: 2 },
-              label: {
-                show: false,
-                position: "center",
-                formatter: "{b|{b}}\n{d|{d}%}",
-                rich: {
-                  b: { color: "#cfe3ff", fontSize: 12, lineHeight: 18 },
-                  d: { color: "#fff", fontSize: 18, fontWeight: "bold" },
-                },
-              },
-              emphasis: { label: { show: true }, scaleSize: 6 },
-              labelLine: { show: false },
-              data,
-            },
-          ],
-        },
-        true
-      );
-      chart.off("click");
-      chart.on("click", (p) => {
-        const band = this.ageNameToBand(p.name);
-        this.filters.age = band ? [band] : [];
-        this.applyFilters();
-      });
-      return true;
-    },
-    // 年龄环图自动轮播高亮（仅高亮，不重建图表）
-    rotateAgeHighlight() {
-      const chart = this.charts.ageChart;
-      if (!chart || !this.pieData.length || this.ageHover) return;
-      chart.dispatchAction({ type: "downplay", seriesIndex: 0 });
-      this.ageIndex = ((this.ageIndex == null ? -1 : this.ageIndex) + 1) % this.pieData.length;
-      chart.dispatchAction({ type: "highlight", seriesIndex: 0, dataIndex: this.ageIndex,
-      });
-    },
-    renderRadar() {
-      const chart = this.getChart("diseaseRadar");
-      if (!chart) return false;
-      const items = this.fullDiseaseStats || [];
-      if (!items.length) {
-        chart.clear();
-        return true;
-      }
-      const maxValue = Math.max(...items.map((i) => i.value), 1);
-      const axisMax = Math.ceil(maxValue * 1.15);
-      const total =
-        this.overview && this.overview.disease
-          ? this.overview.disease.total
-          : items.reduce((s, i) => s + i.value, 0);
-      const nameIndex = {};
-      items.forEach((it, i) => (nameIndex[it.name] = i));
-      const labelRich = {};
-      items.forEach((it, i) => {
-        labelRich[`d${i}`] = { color: PALETTE[i % PALETTE.length], fontSize: 12,
-        };
-      });
-      const radiusRatio = 0.68;
-
-      // 在雷达顶点绘制独立彩色圆点：坐标按雷达几何（起始角 π/2、逆时针等分）计算
-      const dotSeries = {
-        type: "custom",
-        name: "病种",
-        z: 5,
-        coordinateSystem: "none",
-        data: items.map((it) => ({ name: it.name, value: [it.value] })),
-        renderItem: (params, api) => {
-          const w = api.getWidth();
-          const h = api.getHeight();
-          const radius = (radiusRatio * Math.min(w, h)) / 2;
-          const angle = Math.PI / 2 + (params.dataIndex * 2 * Math.PI) / items.length;
-          const ratio = items[params.dataIndex].value / axisMax;
-          const color = PALETTE[params.dataIndex % PALETTE.length];
-          return {
-            type: "circle",
-            shape: {
-              cx: w / 2 + Math.cos(angle) * radius * ratio,
-              cy: h / 2 - Math.sin(angle) * radius * ratio,
-              r: 5,
-            },
-            style: { fill: color, shadowBlur: 8, shadowColor: color },
-          };
-        },
-      };
-
-      chart.setOption(
-        {
-          tooltip: {
-            ...TOOLTIP,
-            trigger: "item",
-            formatter: (p) => {
-              const item = items[nameIndex[p.name]];
-              if (!item) return "";
-              const share = total ? ((item.value / total) * 100).toFixed(1) : "0.0";
-              return (
-                `<b>${item.name}</b>` + tipRow("", "记录数", `${item.value} 条`) + tipRow("", "占比", `${share}%`)
-              );
-            },
-          },
-          radar: {
-            center: ["50%", "50%"],
-            radius: `${radiusRatio * 100}%`,
-            indicator: items.map((i) => ({ name: i.name, max: axisMax })),
-            axisName: {
-              formatter: (name) => `{d${nameIndex[name]}|${truncate(name, 5)}}`,
-              rich: labelRich,
-            },
-            splitLine: { lineStyle: { color: "rgba(90, 140, 200, 0.3)", type: "dashed" },
-            },
-            splitArea: { show: false },
-            axisLine: { show: false },
-          },
-          series: [
-            {
-              type: "radar",
-              name: "总览",
-              silent: true,
-              symbol: "none",
-              lineStyle: { color: "rgba(38, 255, 253, 0.6)", width: 1.5, type: "dashed",
-              },
-              areaStyle: { color: "rgba(38, 255, 253, 0.08)" },
-              data: [{ value: items.map((i) => i.value), name: "总览" }],
-            },
-            dotSeries,
-          ],
-        },
-        true
-      );
-      chart.off("click");
-      chart.on("click", (p) => {
-        if (p && p.name) this.openChangeTrace(p.name, "share");
-      });
-      return true;
-    },
-    // 科室：前 N 名横向条形图（原多层同心圆图例错位、且只能看到 5 个科室）
-    renderDept() {
-      const chart = this.getChart("deptChart");
-      if (!chart) return false;
-      const denom =
-        this.overview && this.overview.department && this.overview.department.denominator
-          ? this.overview.department.denominator
-          : this.circleData.reduce((s, i) => s + i.value, 0);
-      const top = this.circleData.slice(0, this.deptTopN);
-      chart.setOption(
-        {
-          tooltip: {
-            ...TOOLTIP,
-            trigger: "axis",
-            axisPointer: { type: "shadow", shadowStyle: { color: "rgba(82,162,228,0.12)" },
-            },
-            formatter: (params) => {
-              const p = params[0];
-              const item = top[p.dataIndex];
-              const share = item.share != null ? item.share : denom ? ((item.value / denom) * 100).toFixed(1) : 0;
-              return (
-                `<b>${item.name}</b>` + tipRow("", "记录数", `${item.value} 条`) + tipRow("", "占比", `${share}%`)
-              );
-            },
-          },
-          grid: { left: 4, right: 70, top: 4, bottom: 4, containLabel: true },
-          xAxis: { type: "value", show: false, max: (v) => v.max * 1.05 },
-          yAxis: {
-            type: "category",
-            inverse: true,
-            data: top.map((i) => i.name),
-            axisLine: { show: false },
-            axisTick: { show: false },
-            axisLabel: { ...AXIS_LABEL, formatter: (v) => truncate(v, 6) },
-          },
-          series: [
-            {
-              type: "bar",
-              barWidth: "56%",
-              data: top.map((i) => i.value),
-              showBackground: true,
-              backgroundStyle: { color: "rgba(82,162,228,0.08)", borderRadius: 6,
-              },
-              itemStyle: {
-                borderRadius: 6,
-                color: new this.$echarts.graphic.LinearGradient(0, 0, 1, 0, [
-                  { offset: 0, color: "#1d6fd8" },
-                  { offset: 1, color: "#26fffd" },
-                ]),
-              },
-              label: {
-                show: true,
-                position: "right",
-                color: "#d7e9ff",
-                fontSize: 12,
-                formatter: (p) => {
-                  const item = top[p.dataIndex];
-                  const share = item.share != null ? item.share : denom ? ((item.value / denom) * 100).toFixed(1) : 0;
-                  return `${item.value}  ${share}%`;
-                },
-              },
-            },
-          ],
-        },
-        true
-      );
-      return true;
-    },
-    // 词云只在数据变化时重绘（原来每秒重排一次并随机变色，导致闪烁）
-    renderWord() {
-      const chart = this.getChart("wordChart");
-      if (!chart) return false;
-      const data = this.fullDiseaseStats.map((d, i) => ({
-        ...d,
-        textStyle: { color: PALETTE[i % PALETTE.length] },
-      }));
-      const w = chart.getWidth();
-      chart.setOption(
-        {
-          tooltip: {
-            ...TOOLTIP,
-            formatter: (p) => `<b>${p.name}</b>` + tipRow("", "记录数", `${p.value} 条`),
-          },
-          series: [
-            {
-              type: "wordCloud",
-              shape: "square",
-              left: "center",
-              top: "center",
-              width: "98%",
-              height: "96%",
-              sizeRange: w < 300 ? [12, 20] : [13, 26],
-              rotationRange: [0, 0],
-              gridSize: 6,
-              drawOutOfBound: false,
-              layoutAnimation: true,
-              emphasis: { focus: "self", textStyle: { fontWeight: "bold", textShadowBlur: 8, textShadowColor: "#26fffd",
-                },
-              },
-              data,
-            },
-          ],
-        },
-        true
-      );
-      chart.off("click");
-      chart.on("click", (p) => {
-        if (p && p.name) this.openChangeTrace(p.name, "share");
-      });
-      return true;
-    },
-    renderBody() {
-      const chart = this.getChart("bodyChart");
-      if (!chart) return false;
-      const d = this.lastData;
-      const narrow = chart.getWidth() < 520;
-      const fmt = (v) => (v === null || v === undefined ? "无有效记录" : v);
-      chart.setOption(
-        {
-          tooltip: {
-            ...TOOLTIP,
-            trigger: "axis",
-            axisPointer: { type: "shadow", shadowStyle: { color: "rgba(82,162,228,0.12)" },
-            },
-            formatter: (params) => {
-              if (!params || !params.length) return "";
-              const idx = params[0].dataIndex;
-              const hv = (d.heightValid || [])[idx];
-              const wv = (d.weightValid || [])[idx];
-              const rows = params.map((p) =>
-                tipRow(p.marker, p.seriesName, p.seriesName === "平均身高" ? `${fmt(p.value)} cm` : `${fmt(p.value)} kg`)
-              );
-              return (
-                `<b>${params[0].name}</b>` +
-                rows.join("") +
-                `<div style="margin-top:4px;color:#8fb3d9;font-size:12px">有效记录：身高 ${hv == null ? "-" : hv} 条 / 体重 ${wv == null ? "-" : wv} 条</div>`
-              );
-            },
-          },
-          legend: {
-            data: ["平均身高", "平均体重"],
-            textStyle: LEGEND_TEXT,
-            top: 0,
-            itemWidth: 14,
-            itemHeight: 9,
-          },
-          grid: { left: 8, right: 8, top: 40, bottom: 4, containLabel: true },
-          xAxis: {
-            type: "category",
-            data: d.xData,
-            axisLine: AXIS_LINE,
-            axisTick: { show: false },
-            axisLabel: { ...AXIS_LABEL, interval: 0, formatter: (v) => wrapLabel(v, narrow ? 3 : 5),
-            },
-          },
-          yAxis: [
-            {
-              type: "value",
-              name: "体重 kg",
-              nameTextStyle: { color: "#8fb3d9", fontSize: 12 },
-              axisLine: { show: false },
-              axisLabel: AXIS_LABEL,
-              splitLine: SPLIT_LINE,
-            },
-            {
-              type: "value",
-              name: "身高 cm",
-              nameTextStyle: { color: "#8fb3d9", fontSize: 12 },
-              // 身高差异较小，按数据范围缩放，避免折线贴在顶部看不出差别
-              min: (v) => Math.floor(v.min - 3),
-              max: (v) => Math.ceil(v.max + 2),
-              axisLine: { show: false },
-              axisLabel: AXIS_LABEL,
-              splitLine: { show: false },
-            },
-          ],
-          series: [
-            {
-              name: "平均体重",
-              type: "bar",
-              barMaxWidth: 34,
-              yAxisIndex: 0,
-              itemStyle: {
-                borderRadius: [6, 6, 0, 0],
-                color: new this.$echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: "#26fffd" },
-                  { offset: 1, color: "rgba(29, 111, 216, 0.25)" },
-                ]),
-              },
-              emphasis: { itemStyle: { color: "#5ff5ff" } },
-              label: { show: !narrow, position: "top", color: "#bfe9ff", fontSize: 11,
-              },
-              data: d.y2Data,
-            },
-            {
-              name: "平均身高",
-              type: "line",
-              yAxisIndex: 1,
-              smooth: true,
-              symbol: "circle",
-              symbolSize: 8,
-              lineStyle: { color: "#f6bd16", width: 2 },
-              itemStyle: { color: "#f6bd16", borderColor: "#071a3a", borderWidth: 2,
-              },
-              data: d.y1Data,
-            },
-          ],
-        },
-        true
-      );
-      chart.off("click");
-      chart.on("click", (p) => {
-        if (!p.name) return;
-        this.filters.disease = [p.name];
-        this.applyFilters();
-      });
-      return true;
-    },
-    onChartResize(entries) {
-      cancelAnimationFrame(this.resizeRaf);
-      this.resizeRaf = requestAnimationFrame(() => {
-        entries.forEach((e) => {
-          const chart = this.$echarts.getInstanceByDom(e.target);
-          if (chart) chart.resize();
-        });
-        // 宽度跨过阈值时需要换用紧凑配置
-        clearTimeout(this.relayoutTimer);
-        this.relayoutTimer = setTimeout(() => this.renderAll(), 250);
-      });
-    },
-  },
-  created() {
-    this.charts = {};
-    this.restoreFiltersFromRoute();
   },
   mounted() {
-    if (window.ResizeObserver) {
-      this.resizeObserver = new window.ResizeObserver(this.onChartResize);
-    } else {
-      this.onWinResize = () => Object.values(this.charts).forEach((c) => c.resize());
-      window.addEventListener("resize", this.onWinResize);
-    }
-    this.ageTimer = setInterval(this.rotateAgeHighlight, 2500);
-    this.stopUpdates = observeCases(() => this.fetchHomeData(true));
-    this.fetchHomeData();
-    document.addEventListener("click", this.closeDropdown);
-    document.addEventListener("fullscreenchange", this.onFullscreenChange);
+    this.sequence = 0;
+    this.refresh();
+    this.stopObserving = observeCases(() => this.refresh());
+    this.statusTimer = setInterval(this.refreshStatus, 15000);
+    document.addEventListener("fullscreenchange", this.syncFullscreen);
   },
   beforeDestroy() {
-    clearInterval(this.ageTimer);
-    clearTimeout(this.renderRetryTimer);
-    clearTimeout(this.relayoutTimer);
-    cancelAnimationFrame(this.resizeRaf);
-    if (this.stopUpdates) this.stopUpdates();
-    if (this.resizeObserver) this.resizeObserver.disconnect();
-    if (this.onWinResize) window.removeEventListener("resize", this.onWinResize);
-    document.removeEventListener("click", this.closeDropdown);
-    document.removeEventListener("fullscreenchange", this.onFullscreenChange);
-    Object.values(this.charts).forEach((c) => c.dispose());
-    this.charts = {};
+    this.sequence++;
+    this.stopObserving();
+    clearInterval(this.statusTimer);
+    document.removeEventListener("fullscreenchange", this.syncFullscreen);
+  },
+  methods: {
+    percent, flowChoice,
+    format(value) { return value.toLocaleString("zh-CN"); },
+    ranks(rows) { return rows.map(([label, count]) => ({ key: label, label, count, display: this.format(count) + " 条" })); },
+    maxRank(rows) { return rows.length ? Math.max(1, rows[0].count) : 1; },
+    activeValue(type) { return this.active && this.active.type === type ? this.active.values[0] : ""; },
+    isActive(type, values) {
+      return !!this.active && this.active.type === type && values.map(String).every((value, i) => value === this.active.values[i]);
+    },
+    async openList(){
+      const filters = this.sex ? {sex:this.sex} : {};
+      if(this.active) filters.chart={kind:this.active.type,parts:this.active.values.map(String),label:this.active.label};
+      this.selection={versionId:this.data.progress.versionId, filters};
+      if(this.fullscreen) await document.exitFullscreen();
+      this.showList=true;
+    },
+    choose(item) {
+      this.active = !item || this.isActive(item.type, item.values) ? null : item;
+      this.refresh();
+    },
+    select(type, values, label) { this.choose({ type, values: values.map(String), label }); },
+    setSex(sex) {
+      if (sex === this.sex) return;
+      this.sex = sex;
+      this.refresh();
+    },
+    heatFocus(key,i,word) {
+      if(key!=="ageSymptom") return "";
+      const selected=this.active && this.active.type===key;
+      const f=selected ? this.active : this.findings.find(item=>item.type===key);
+      if(!f) return "";
+      const row=Number(f.values[0])===i, col=f.values[1]===word;
+      return row && col ? "spot" : selected && (row || col) ? "axis" : "";
+    },
+    onScroll({target}) {
+      if (!this.pageError && target.scrollHeight-target.scrollTop-target.clientHeight < 140) this.moreRecords();
+    },
+    async moreRecords() {
+      const current = this.data, sequence = this.sequence;
+      if (this.loading || this.paging || !current || !current.before || current.details.length >= current.count) return;
+      this.paging = true;
+      this.pageError = false;
+      const params = new URLSearchParams(this.recordParams);
+      params.set("before",current.before.join(","));
+      try {
+        const {data} = await http.get("/tcm/dashboard",{params,timeout:45000});
+        if (sequence !== this.sequence) return;
+        current.details.push(...data.details);
+        current.before = data.before;
+      } catch {
+        if (sequence === this.sequence) this.pageError = true;
+      } finally {
+        if (sequence === this.sequence) this.paging = false;
+      }
+    },
+    async refresh() {
+      this.paging = this.pageError = false;
+      const sequence = ++this.sequence;
+      this.loading = true;
+      const params = new URLSearchParams({ sex: this.sex });
+      params.set("scroll","1");
+      if (this.active) {
+        params.set("filter", this.active.type);
+        this.active.values.forEach(value => params.append("value", value));
+      }
+      try {
+        const { data } = await http.get("/tcm/dashboard", { params, timeout: 45000 });
+        if (sequence !== this.sequence) return;
+        this.recordParams = params;
+        if (this.$refs.records) this.$refs.records.scrollTop = 0;
+        this.data = data;
+        this.progress = data.progress;
+        this.error = "";
+      } catch (error) {
+        if (sequence === this.sequence) {
+          this.data = null;
+          this.error = this.errorMessage(error, "暂时无法读取医案数据。");
+        }
+      } finally {
+        if (sequence === this.sequence) this.loading = false;
+      }
+    },
+    async refreshStatus() {
+      try {
+        const { data } = await http.get("/tcm/collection");
+        if (this._isDestroyed) return;
+        if (!this.progress || data.versionId !== this.progress.versionId) {
+          if (!this.loading) this.refresh();
+        } else this.progress = data;
+      } catch (error) { /* Full dashboard requests show actionable errors. */ }
+    },
+    errorMessage(error, fallback) {
+      return error.response && error.response.data && error.response.data.message || fallback;
+    },
+    syncFullscreen() { this.fullscreen = document.fullscreenElement === this.$refs.board; },
+    async toggleFullscreen() {
+      try {
+        if (this.fullscreen) await document.exitFullscreen();
+        else await this.$refs.board.requestFullscreen();
+      } catch (error) { this.error = "当前浏览器无法进入全屏。"; }
+    },
   },
 };
 </script>
 
-<style lang="less" scoped>
-.home {
-  position: relative;
-  width: 100%;
-  min-height: calc(100vh - 100px);
-}
-
-.outer-border {
-  width: 100%;
-  height: auto;
-}
-
-.naca {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  padding: 4px clamp(10px, 1.2vw, 18px) clamp(12px, 1.2vw, 18px);
-}
-
-/* ---------- 顶部装饰 ---------- */
-.index-header {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.deco-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-}
-.deco-line {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: 450px;
-  height: 2px;
-  align-self: flex-start;
-  margin-top: 6px;
-}
-.deco-line--rev {
-  transform: rotateY(180deg);
-}
-.deco-wing {
-  flex: 0 1 180px;
-  min-width: 80px;
-  height: 46px;
-}
-.deco-title {
-  flex: 0 0 auto;
-  padding: 0 14px;
-  color: #eeecec;
-  font-size: 18px;
-  font-weight: bold;
-  letter-spacing: 2px;
-  white-space: nowrap;
-}
-.deco-5 {
-  width: clamp(120px, 12%, 220px);
-  height: 18px;
-}
-
-/* ---------- 筛选栏 ---------- */
-.filter-bar {
-  position: relative;
-  z-index: 20;
-  margin: 8px 0 4px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: #e6f7ff;
-}
-.filter-group {
-  display: flex;
-  align-items: center;
-  padding: 5px 12px;
-  border-radius: 16px;
-  border: 1px solid rgba(86, 138, 234, 0.8);
-  background: rgba(6, 25, 60, 0.85);
-  box-shadow: 0 0 8px rgba(86, 138, 234, 0.45);
-  transition: box-shadow 0.2s;
-
-  &:hover,
-  &.open {
-    box-shadow: 0 0 12px rgba(86, 138, 234, 0.9);
-  }
-}
-.filter-label {
-  margin-right: 6px;
-  color: #9ad6ff;
-  white-space: nowrap;
-}
-.filter-dropdown {
-  position: relative;
-  cursor: pointer;
-}
-.filter-header {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-.filter-display {
-  min-width: 64px;
-  max-width: 160px;
-  padding: 0 4px;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.long-display {
-  max-width: 200px;
-}
-.filter-arrow {
-  margin-left: 4px;
-  font-size: 10px;
-  color: #9ad6ff;
-  transition: transform 0.2s;
-}
-.open .filter-arrow {
-  transform: rotate(180deg);
-}
-.filter-panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 30;
-  min-width: 100%;
-  width: max-content;
-  max-width: ~"min(280px, 86vw)";
-  max-height: 260px;
-  padding: 6px 4px;
-  background: rgba(3, 14, 40, 0.98);
-  border-radius: 8px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), 0 0 10px rgba(86, 138, 234, 0.6);
-  border: 1px solid rgba(86, 138, 234, 0.9);
-  overflow-y: auto;
-  cursor: default;
-}
-.filter-panel-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 4px;
-  font-size: 13px;
-  color: #e6f7ff;
-  cursor: pointer;
-
-  &:hover {
-    background: rgba(82, 162, 228, 0.18);
-  }
-}
-.filter-actions {
-  display: flex;
-  gap: 10px;
-}
-.filter-reset,
-.fullscreen-btn {
-  padding: 6px 14px;
-  border-radius: 16px;
-  border: 1px solid rgba(86, 138, 234, 0.9);
-  background: linear-gradient(90deg, rgba(29, 75, 167, 0.9), rgba(33, 119, 203, 0.9));
-  color: #e6f7ff;
-  cursor: pointer;
-  font-size: 13px;
-  white-space: nowrap;
-  box-shadow: 0 0 8px rgba(86, 138, 234, 0.6);
-
-  &:hover {
-    background: linear-gradient(90deg, rgba(50, 132, 255, 0.95), rgba(108, 192, 255, 0.95));
-  }
-}
-
-/* ---------- 主体栅格 ---------- */
-.index-content {
-  display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
-  gap: 12px;
-  margin-top: 10px;
-  align-items: stretch;
-}
-.col {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-.panel {
-  width: 100%;
-  height: auto;
-  min-width: 0;
-}
-.panel-grow {
-  flex: 1 1 auto;
-}
-.panel-inner {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding: 12px 16px 12px;
-  color: #eaf3ff;
-}
-.title {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 8px;
-  margin-bottom: 6px;
-  color: #49b6c9;
-  font-size: 17px;
-  font-weight: bold;
-  text-align: center;
-  letter-spacing: 1px;
-}
-.title-sub {
-  font-size: 12px;
-  font-weight: normal;
-  color: #7f9cc0;
-  letter-spacing: 0;
-}
-
-.chart {
-  width: 100%;
-  min-width: 0;
-}
-.chart-age {
-  height: 210px;
-}
-.chart-radar {
-  height: 260px;
-}
-.chart-dept {
-  height: 250px;
-}
-.chart-word {
-  height: 170px;
-}
-.chart-body {
-  flex: 1 1 auto;
-  height: 290px;
-  min-height: 260px;
-}
-
-.above {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 12px;
-}
-.aboveOne {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-around;
-  gap: 12px;
-  min-width: 0;
-  padding: 6px 4px;
-}
-.aboveTwo {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-.below {
-  display: flex;
-  flex: 1 1 auto;
-}
-
-/* ---------- 指标卡片 ---------- */
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-.kpi-card {
-  min-width: 0;
-  padding: 10px 10px 8px;
-  text-align: center;
-  border-radius: 8px;
-  border: 1px solid rgba(86, 138, 234, 0.45);
-  background: linear-gradient(180deg, rgba(25, 70, 140, 0.35), rgba(8, 25, 60, 0.55));
-  box-shadow: inset 0 0 12px rgba(38, 255, 253, 0.08);
-}
-.kpi-value {
-  color: #26fffd;
-  font-size: 20px;
-  font-weight: bold;
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-shadow: 0 0 8px rgba(38, 255, 253, 0.35);
-}
-.kpi-label {
-  margin-top: 4px;
-  color: #9fb8d8;
-  font-size: 12px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.kpi-card--clickable {
-  cursor: pointer;
-  transition: border-color 0.2s, box-shadow 0.2s;
-  &:hover {
-    border-color: rgba(38, 255, 253, 0.85);
-    box-shadow: 0 0 12px rgba(38, 255, 253, 0.22);
-  }
-}
-.kpi-delta {
-  margin-left: 4px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 600;
-}
-.kd-up {
-  background: rgba(34, 197, 94, 0.18);
-  color: #4ade80;
-}
-.kd-down {
-  background: rgba(255, 107, 129, 0.18);
-  color: #ff8598;
-}
-.kd-flat {
-  background: rgba(148, 163, 184, 0.18);
-  color: #cbd5e1;
-}
-.trace-entry-btn,
-.version-pill-btn {
-  padding: 2px 9px;
-  border-radius: 999px;
-  border: 1px solid rgba(38, 255, 253, 0.45);
-  background: rgba(38, 255, 253, 0.1);
-  color: #7ef9f7;
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  letter-spacing: 0;
-  transition: all 0.2s;
-  &:hover {
-    background: rgba(38, 255, 253, 0.24);
-    color: #fff;
-  }
-}
-.disease-delta-strip {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-.disease-delta-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(82, 162, 228, 0.35);
-  background: rgba(8, 25, 60, 0.72);
-  color: #d7e9ff;
-  font-size: 11px;
-  cursor: pointer;
-  transition: border-color 0.2s, background 0.2s;
-  &:hover {
-    border-color: #26fffd;
-    background: rgba(27, 103, 255, 0.25);
-  }
-}
-.dd-share {
-  color: #26fffd;
-  font-weight: 600;
-}
-.dd-delta {
-  font-weight: 600;
-}
-.dd-up {
-  color: #4ade80;
-}
-.dd-down {
-  color: #ff8598;
-}
-.dd-flat {
-  color: #94a3b8;
-}
-
-/* ---------- 性别 ---------- */
-.gender-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-around;
-  align-items: flex-end;
-  gap: 8px;
-}
-.gender-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.gender-ring {
-  width: 150px;
-  height: 130px;
-}
-.gender-pond {
-  width: 104px;
-  height: 104px;
-  margin-bottom: 13px;
-}
-.gender-caption {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #b8cde6;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.dot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-.dot-male {
-  background: #5b8ff9;
-}
-.dot-female {
-  background: #ff6b81;
-}
-
-/* ---------- 病例表 ---------- */
-.panel-inner--cases {
-  min-height: 0;
-  padding: 14px 18px 16px;
-}
-/* 列表高度随所在列剩余空间伸缩，始终留在边框内 */
-.cases-scroll {
-  flex: 1 1 0;
-  min-height: 220px;
-  overflow: auto;
-  border-radius: 6px;
-  background: rgba(6, 20, 48, 0.45);
-}
-.cases-table {
-  width: 100%;
-  min-width: 420px;
-  border-collapse: collapse;
-  font-size: 13px;
-  text-align: center;
-  color: #e6eef8;
-
-  th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    padding: 7px 6px;
-    background: #12305a;
-    color: #9fd3ff;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  td {
-    padding: 6px;
-    border-bottom: 1px solid rgba(60, 110, 180, 0.2);
-    white-space: nowrap;
-  }
-  tbody tr:nth-child(even) {
-    background: rgba(18, 48, 90, 0.35);
-  }
-  tbody tr:hover {
-    background: rgba(82, 162, 228, 0.18);
-  }
-}
-.td-strong {
-  color: #26fffd;
-}
-.td-ellipsis {
-  max-width: 90px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.td-empty {
-  padding: 24px 0 !important;
-  color: #7f9cc0;
-}
-
-/* ---------- 加载遮罩 ---------- */
-.loading-mask {
-  position: absolute;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(5, 18, 49, 0.6);
-  color: #cfe3ff;
-}
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.3s;
-}
-.fade-enter,
-.fade-leave-to {
-  opacity: 0;
-}
-
-/* ---------- 响应式 ---------- */
-@media (max-width: 1500px) {
-  .kpi-value {
-    font-size: 17px;
-  }
-  .gender-ring {
-    width: 130px;
-    height: 118px;
-  }
-}
-
-/* 中等宽度：右列上半部分改为上下排列 */
-@media (max-width: 1360px) {
-  .above {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* 平板及以下：左右两列改为单列 */
-@media (max-width: 1100px) {
-  .index-content {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .kpi-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 760px) {
-  .above {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .deco-line {
-    display: none;
-  }
-  .deco-wing {
-    flex-basis: 90px;
-    height: 36px;
-  }
-  .deco-title {
-    font-size: 16px;
-  }
-  .kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .filter-bar {
-    gap: 8px;
-  }
-  .filter-group {
-    flex: 1 1 calc(50% - 8px);
-    min-width: 0;
-    padding: 5px 10px;
-  }
-  .filter-header {
-    width: 100%;
-  }
-  .filter-display {
-    flex: 1;
-    min-width: 0;
-    max-width: none;
-  }
-  .filter-actions {
-    flex: 1 1 100%;
-    justify-content: center;
-  }
-  .chart-radar {
-    height: 240px;
-  }
-  .panel-inner {
-    padding: 10px 10px;
-  }
-  .gender-row {
-    flex-wrap: nowrap;
-    gap: 4px;
-  }
-  .gender-ring {
-    width: 112px;
-    height: 104px;
-  }
-  .gender-pond {
-    width: 84px;
-    height: 84px;
-    margin-bottom: 10px;
-  }
-  .gender-caption {
-    font-size: 11px;
-    gap: 4px;
-  }
-}
-
-@media (max-width: 420px) {
-  .filter-label {
-    margin-right: 2px;
-  }
-  .gender-ring {
-    width: 104px;
-    height: 100px;
-  }
-}
-</style>
+<style scoped src="./tcm/board.css"></style>
 
 <style scoped>
-.assistant-disease{max-width:130px;margin-left:8px;border:1px solid #30669b;border-radius:5px;padding:3px 5px;background:#081a36;color:#7bd8ed;font-size:12px;
-}.trace-entry-btn:disabled{opacity: 0.5;cursor:wait;
-}
-</style>
+.insights .detail-scroll {max-height:330px;scrollbar-width:thin;scrollbar-color:#539cd5 #102441}
+.insights .detail-scroll thead th {position:sticky;top:0;background:#163457;z-index:1}
+.insights .detail-scroll th:first-child {width:max(49px,16%)}
+.insights .detail-scroll button {width:100%;padding:6px;color:#89eafa;background:#173759;border:none;cursor:pointer}
+.findings {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px}
+.findings button {text-align:left;padding:9px;background:linear-gradient(125deg,#173c60,#102441);border:1px solid #38638a;border-radius:4px;color:#cbdef4;font-size:12px;cursor:pointer}
+.findings button:hover {border-color:#69edff}
+.findings strong {display:block;color:#68ece0;font-size:clamp(15px,1.35vw,25px);margin:4px 0}
+.insights .coverage-panel ::v-deep .ranks button {grid-template-columns: minmax(6em,auto) 1fr auto}
+@media(max-width:560px){.findings{grid-template-columns:1fr}.insights .flow-panel{min-height:800px}}
 
-<style scoped>
-.disease-analysis-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
+.insights ::v-deep .panel-content header>span,.record-list{display:none}
+.insights .toolbar {position:sticky;top:0;z-index:12;background:#0c203dee}
+.insights .filter-group button[aria-pressed=true],.insights .active-filter,.findings button[aria-pressed=true]{background:#19618a;color:white;border-color:#60def5}
+.findings button{display:flex;flex-direction:column;align-items:stretch;gap:3px}
+.findings strong{font-size:clamp(16px,1.4vw,24px)}
+.findings small{margin-top:auto;padding-top:5px;color:#88d9ff}
+.compare{display:grid;grid-template-columns:5em 1fr 4em;align-items:center;font-size:11px}
+.compare i{background:#304669;margin-right:4px}
+.compare em{display:block;height:5px;background:#6af0df}
+.compare+.compare em{background:#bfaaff}
+.flow-content h2 small{display:inline-block;font-size:13px;color:#83e5ed}
+.link-list>*{width:100%;display:grid;grid-template-columns:1.3fr 1.6fr 1fr 1fr;text-align:left;color:#b5d4ed;padding:5px;font-size:12px}
+.link-list button{border:0;border-top:1px solid #305174;background:transparent;color:#edf6ff;cursor:pointer;overflow-wrap:anywhere}
+.record-list b{color:#80dfed}
+.insights .spot{outline:2px solid #fff;outline-offset:-2px}
+.insights .axis{outline:1px solid #61accf;outline-offset:-1px}
+.insights .details-panel summary{list-style:none;position:relative;padding-right:16px}
+.insights .details-panel summary::-webkit-details-marker{display:none}
+.insights .details-panel summary:after{content:"";position:absolute;right:3px;top:7px;width:6px;height:6px;border:solid #83cdee;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.insights details[open]>summary:after{transform:rotate(225deg);top:10px}
+.insights .details-panel summary small,.record-list span{display:block;color:#bfd5eb;margin-top:3px;font-weight:400}
+.insights .detail-scroll{container-type:inline-size}
+.insights .details-panel > .border-box-content > details{padding-inline:23px}
+.record-list details{padding:5px 2px;border-bottom:1px solid #325273;font-size:12px;overflow-wrap:anywhere}
+.insights .detail-scroll tbody th{white-space:nowrap}
+@media(max-width:480px){.record-list{display:block}.record-list+table{display:none}}
+@container(max-width:300px){.record-list{display:block}.record-list+table{display:none}}
+.insights ::v-deep button:focus-visible,.insights summary:focus-visible{outline:2px solid #8eefff;outline-offset:-2px}
+
+.insights {--reading:clamp(13px,.87vw,16px);--caption:clamp(12px,.76vw,14px)}
+.insights ::v-deep .panel-content{display:flex;flex-direction:column}
+.insights ::v-deep .panel-content header{flex:none}
+.insights ::v-deep .panel-content h2{font-size:clamp(17px,1.18vw,22px)}
+.insights ::v-deep .panel-content header p,.insights .flow-content p,.insights .findings small,.insights .compare{font-size:var(--caption)}
+.insights .findings button,.insights .link-list>*,.insights .details-panel summary,.insights .diagnosis-keys button{font-size:var(--reading)}
+.insights .detail-scroll table,.insights .details-panel small{font-size:var(--caption)}
+.insights .detail-scroll th:first-child{width:max(4.5em,16%)}
+.insights .age-panel .chart-root,.insights .formula-panel .chart-root,.insights .radar-panel .chart-root{
+  flex:1 0 210px;contain:size
 }
-.disease-analysis-item > .trace-entry-btn {
-  margin: 0;
-  font-size: 11px;
+.insights .diagnosis-layout{flex:1;align-items:center}
+.insights .diagnosis-layout .chart-root{height:100%;min-height:172px;contain:size;margin:0}
+.insights .diagnosis-keys button{min-height:40px}
+.insights ::v-deep .ranks{display:flex;flex-direction:column;flex:1}
+.insights ::v-deep .ranks button{flex:1;min-height:38px;max-height:62px;font-size:var(--reading)}
+.insights ::v-deep .ranks strong{font-size:var(--caption)}
+.insights ::v-deep .ranks .track{height:8px}
+.insights .matrix-scroll{flex:1;display:grid}
+.insights .heat-table,.insights .heat-table button{font-size:var(--reading)}
+.insights .heat-table td,.insights .heat-table button{min-height:34px;height:100%}
+.insights .heat-table td{height:auto}
+.insights .heat-table th{height:32px}
+@media(min-width:1081px) and (max-width:1350px){
+  .insights .diagnosis-layout{grid-template-columns:1fr;grid-template-rows:1fr auto}
+  .insights .diagnosis-layout .chart-root{order:-1;min-height:130px}
+  .insights .diagnosis-keys{display:block;margin:0}
+  .insights .diagnosis-keys button{min-height:25px}
 }
+@media(max-width:560px){.insights .flow-panel{min-height:0}.insights .heat-table{border-spacing:3px}}
 </style>

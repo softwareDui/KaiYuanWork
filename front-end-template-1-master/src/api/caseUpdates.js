@@ -17,7 +17,7 @@ export function observeCases(refresh) {
     try {
       while (pending && !closed) {
         pending = false;
-        await refresh();
+        await refresh(version);
       }
     } catch (error) {
       version = -1;
@@ -28,7 +28,7 @@ export function observeCases(refresh) {
   socket.connect();
   const timer = setInterval(async () => {
     if (!socket.connected || version < 0) {
-      try { change((await http.get("/data/collection/version")).data); }
+      try { change((await http.get("/tcm/collection")).data.versionId); }
       catch (e) { /* 服务恢复后再次读取。 */ }
     }
   }, 3500);
