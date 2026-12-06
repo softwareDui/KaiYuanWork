@@ -215,6 +215,24 @@ def compare(a, b, key, limit=15):
     }
 
 
+def compare_many(scopes, key, limit=15):
+    """多组对比：每组一个已构造的 scope，返回逐组计数。"""
+    if not 2 <= len(scopes) <= 5:
+        raise BadRequest("对比组数量应为 2 至 5 组")
+    series = [counts(scope, key) for scope in scopes]
+    totals_list = [totals(scope) for scope in scopes]
+    keys = sorted(
+        set().union(*(s.keys() for s in series)),
+        key=lambda k: (-sum(s[k] for s in series), k),
+    )[:limit]
+    return {
+        "groups": totals_list,
+        "items": [
+            dict(category(key, k), counts=[s[k] for s in series]) for k in keys
+        ],
+    }
+
+
 def redact(text):
     text = re.sub(r"[\w.+-]+@[\w.-]+|\d{7,}[Xx]?", "〔已隐去〕", text)
     return re.sub(r"(姓名|住址|电话|身份证|联系人)[：:\s]*[^，。；\n]+", r"\1〔已隐去〕", text)

@@ -146,9 +146,44 @@ def options():
 def groups():
     data = body()
     v = query.version(data.get("versionId"))
-    a, b = [query.scope(v, data.get(k, {})) for k in ("groupA", "groupB")]
+
+    payload = data.get("groups")
+    if payload is not None:
+        if not isinstance(payload, list) or not 2 <= len(payload) <= 5:
+            raise BadRequest("对比组数量应为 2 至 5 组")
+        scopes = []
+        for item in payload:
+            if not isinstance(item, dict):
+                raise BadRequest("对比组参数无效")
+            filters = item.get("filters") or {}
+            raw_v = item.get("versionId")
+            raw_after = item.get("afterVersionId")
+            group_v = query.version(raw_v) if raw_v is not None else v
+            after = query.version(raw_after) if raw_after is not None else None
+            scopes.append(query.scope(group_v, filters, after))
+        key = query.dimension(data.get("dimension"))
+        return ok(dict(query.compare_many(scopes, key), versionId=v))
+
+    def group_scope(label):
+        """两组可以各自固定版本/批次区间；不传时沿用顶层版本，保持旧行为。"""
+        filters = data.get("group" + label) or {}
+        raw_v = data.get("group" + label + "VersionId")
+        raw_after = data.get("group" + label + "AfterVersionId")
+        group_v = query.version(raw_v) if raw_v is not None else v
+        after = query.version(raw_after) if raw_after is not None else None
+        return query.scope(group_v, filters, after), group_v, after
+
+    a, a_v, a_after = group_scope("A")
+    b, b_v, b_after = group_scope("B")
     key = query.dimension(data.get("dimension"))
-    return ok(dict(query.compare(a, b, key), versionId=v))
+    return ok(
+        dict(
+            query.compare(a, b, key),
+            versionId=v,
+            groupA=dict(versionId=a_v, afterVersionId=a_after),
+            groupB=dict(versionId=b_v, afterVersionId=b_after),
+        )
+    )
 
 
 @bp.post("/changes")
