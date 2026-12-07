@@ -156,13 +156,25 @@ def groups():
             if not isinstance(item, dict):
                 raise BadRequest("对比组参数无效")
             filters = item.get("filters") or {}
-            raw_v = item.get("versionId")
-            raw_after = item.get("afterVersionId")
-            group_v = query.version(raw_v) if raw_v is not None else v
-            after = query.version(raw_after) if raw_after is not None else None
-            scopes.append(query.scope(group_v, filters, after))
+            raw_ids = item.get("batchIds")
+            if raw_ids is not None:
+                scopes.append(query.scope(v, filters, batch_ids=raw_ids))
+            else:
+                raw_v = item.get("versionId")
+                raw_after = item.get("afterVersionId")
+                group_v = query.version(raw_v) if raw_v is not None else v
+                after = query.version(raw_after) if raw_after is not None else None
+                scopes.append(query.scope(group_v, filters, after))
         key = query.dimension(data.get("dimension"))
-        return ok(dict(query.compare_many(scopes, key), versionId=v))
+        limit = data.get("limit", 25)
+        sort = data.get("sort", "range")
+        denominator = data.get("denominator", "total")
+        return ok(
+            dict(
+                query.compare_many(scopes, key, limit=limit, sort=sort, denominator=denominator),
+                versionId=v,
+            )
+        )
 
     def group_scope(label):
         """两组可以各自固定版本/批次区间；不传时沿用顶层版本，保持旧行为。"""

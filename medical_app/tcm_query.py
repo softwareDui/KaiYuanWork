@@ -129,15 +129,34 @@ def chart_condition(chart, terms, args):
         condition(key, value, terms, args)
 
 
-def scope(v, filters, after=None, item=None):
+def normalize_batch_ids(raw):
+    """校验并规范化任意多批次 ID 列表，返回升序去重列表。"""
+    if not isinstance(raw, list) or not raw:
+        raise BadRequest("请至少选择一个批次")
+    ids = sorted({integer(x) for x in raw})
+    placeholders = ",".join(["%s"] * len(ids))
+    with connect() as c, c.cursor() as q:
+        q.execute(f"SELECT id FROM tcm_batches WHERE id IN ({placeholders})", tuple(ids))
+        found = {r["id"] for r in q}
+    if len(found) != len(ids):
+        raise NotFound("所选批次中包含不存在的版本")
+    return ids
+
+
+def scope(v, filters, after=None, item=None, batch_ids=None):
     if not isinstance(filters, dict):
         raise BadRequest("筛选条件应为对象")
-    terms, args = ["batch_id<=%s"], [v]
-    if after is not None:
-        if version(after) >= v:
-            raise BadRequest("起始版本应早于结束版本")
-        terms.append("batch_id>%s")
-        args.append(after)
+    if batch_ids is not None:
+        ids = normalize_batch_ids(batch_ids)
+        placeholders = ",".join(["%s"] * len(ids))
+        terms, args = [f"batch_id IN ({placeholders})"], list(ids)
+    else:
+        terms, args = ["batch_id<=%s"], [v]
+        if after is not None:
+            if version(after) >= v:
+                raise BadRequest("起始版本应早于结束版本")
+            terms.append("batch_id>%s")
+            args.append(after)
     for key, value in filters.items():
         if key == "chart":
             chart_condition(value, terms, args)
@@ -160,7 +179,13 @@ def scope(v, filters, after=None, item=None):
 
 def selected(body):
     v = version(body.get("versionId"))
-    return v, scope(v, body.get("filters", {}), body.get("afterVersionId"), body.get("item"))
+    return v, scope(
+        v,
+        body.get("filters", {}),
+        body.get("afterVersionId"),
+        body.get("item"),
+        body.get("batchIds"),
+    )
 
 
 @lru_cache(maxsize=128)
@@ -215,18 +240,117 @@ def compare(a, b, key, limit=15):
     }
 
 
-def compare_many(scopes, key, limit=15):
-    """多组对比：每组一个已构造的 scope，返回逐组计数。"""
+def profile(query):
+    """单组画像衍生统计：年龄/性别分布、平均药味数及分箱、有效 BMI 分布。"""
+    where, args = query
+    age_expr = "CASE WHEN projection->>'$.age'<>'null' THEN CAST(projection->>'$.age' AS DOUBLE) END"
+    herb_len = "JSON_LENGTH(projection->'$.herbs')"
+    bmi_cond = (
+        "projection->>'$.height'<>'null' AND projection->>'$.weight'<>'null' "
+        "AND CAST(projection->>'$.height' AS DOUBLE)>0"
+    )
+    bmi_expr = (
+        f"CASE WHEN {bmi_cond} "
+        "THEN CAST(projection->>'$.weight' AS DOUBLE)/POW(CAST(projection->>'$.height' AS DOUBLE)/100.0,2) END"
+    )
+    sql = f"""
+        SELECT
+            AVG({age_expr}) AS avgAge,
+            AVG(CASE WHEN {herb_len}>0 THEN {herb_len} END) AS avgHerbs,
+            SUM(CASE WHEN {herb_len} BETWEEN 1 AND 8 THEN 1 ELSE 0 END) AS hb0,
+            SUM(CASE WHEN {herb_len} BETWEEN 9 AND 15 THEN 1 ELSE 0 END) AS hb1,
+            SUM(CASE WHEN {herb_len} BETWEEN 16 AND 22 THEN 1 ELSE 0 END) AS hb2,
+            SUM(CASE WHEN {herb_len}>=23 THEN 1 ELSE 0 END) AS hb3,
+            COUNT({bmi_expr}) AS bmiValid,
+            AVG({bmi_expr}) AS avgBmi,
+            SUM(CASE WHEN {bmi_expr}<18.5 THEN 1 ELSE 0 END) AS bmi0,
+            SUM(CASE WHEN {bmi_expr}>=18.5 AND {bmi_expr}<24 THEN 1 ELSE 0 END) AS bmi1,
+            SUM(CASE WHEN {bmi_expr}>=24 AND {bmi_expr}<28 THEN 1 ELSE 0 END) AS bmi2,
+            SUM(CASE WHEN {bmi_expr}>=28 THEN 1 ELSE 0 END) AS bmi3,
+            SUM(CASE WHEN projection->>'$.sex'='女' THEN 1 ELSE 0 END) AS sexF,
+            SUM(CASE WHEN projection->>'$.sex'='男' THEN 1 ELSE 0 END) AS sexM,
+            SUM(CASE WHEN projection->>'$.sex' NOT IN ('女','男') THEN 1 ELSE 0 END) AS sexU,
+            SUM(CASE WHEN projection->>'$.ageBand'='0' THEN 1 ELSE 0 END) AS ab0,
+            SUM(CASE WHEN projection->>'$.ageBand'='1' THEN 1 ELSE 0 END) AS ab1,
+            SUM(CASE WHEN projection->>'$.ageBand'='2' THEN 1 ELSE 0 END) AS ab2,
+            SUM(CASE WHEN projection->>'$.ageBand'='3' THEN 1 ELSE 0 END) AS ab3,
+            SUM(CASE WHEN projection->>'$.ageBand'='4' THEN 1 ELSE 0 END) AS ab4,
+            SUM(CASE WHEN projection->>'$.ageBand'='5' THEN 1 ELSE 0 END) AS ab5
+        FROM tcm_records WHERE {where}
+    """
+    with connect() as c, c.cursor() as q:
+        q.execute(sql, args)
+        r = q.fetchone() or {}
+    num = lambda k: int(r.get(k) or 0)
+    flt = lambda k: round(float(r[k]), 1) if r.get(k) is not None else None
+    return {
+        "avgAge": flt("avgAge"),
+        "avgHerbs": flt("avgHerbs"),
+        "herbBands": [num("hb0"), num("hb1"), num("hb2"), num("hb3")],
+        "bmiValid": num("bmiValid"),
+        "avgBmi": flt("avgBmi"),
+        "bmiBands": [num("bmi0"), num("bmi1"), num("bmi2"), num("bmi3")],
+        "sexDist": {"女": num("sexF"), "男": num("sexM"), "未知": num("sexU")},
+        "ageDist": [num(f"ab{i}") for i in range(6)],
+    }
+
+
+def overlaps(scopes, totals_list):
+    """计算两两组间的重叠医案条数矩阵（N x N，对角线为各组总数）。"""
+    n = len(scopes)
+    matrix = [[0] * n for _ in range(n)]
+    for i in range(n):
+        matrix[i][i] = totals_list[i]["total"]
+    with connect() as c, c.cursor() as q:
+        for i in range(n):
+            wi, ai = scopes[i]
+            for j in range(i + 1, n):
+                if not totals_list[i]["total"] or not totals_list[j]["total"]:
+                    continue
+                wj, aj = scopes[j]
+                q.execute(
+                    f"SELECT COUNT(*) AS n FROM tcm_records WHERE ({wi}) AND ({wj})",
+                    ai + aj,
+                )
+                cnt = int((q.fetchone() or {}).get("n") or 0)
+                matrix[i][j] = cnt
+                matrix[j][i] = cnt
+    return matrix
+
+
+def compare_many(scopes, key, limit=25, sort="range", denominator="total"):
+    """多组对比：每组一个已构造的 scope，返回逐组计数、画像与组间重叠。"""
     if not 2 <= len(scopes) <= 5:
         raise BadRequest("对比组数量应为 2 至 5 组")
+    if sort not in ("range", "total"):
+        raise BadRequest("不支持该排序方式")
+    if denominator not in ("total", "valid"):
+        raise BadRequest("不支持该分母口径")
+    limit = integer(limit, 5, 50)
     series = [counts(scope, key) for scope in scopes]
     totals_list = [totals(scope) for scope in scopes]
-    keys = sorted(
-        set().union(*(s.keys() for s in series)),
-        key=lambda k: (-sum(s[k] for s in series), k),
-    )[:limit]
+    profiles = [profile(scope) for scope in scopes]
+    overlap_matrix = overlaps(scopes, totals_list)
+    cov_key = "age" if key == "ageBand" else key
+    denoms = [
+        (t["coverage"].get(cov_key, 0) if denominator == "valid" else t["total"])
+        for t in totals_list
+    ]
+    all_keys = set().union(*(s.keys() for s in series))
+
+    def sort_key(k):
+        if sort == "range":
+            shares = [(s[k] / d * 100.0) if d else 0.0 for s, d in zip(series, denoms)]
+            spread = max(shares) - min(shares) if shares else 0.0
+            return (-round(spread, 6), -sum(s[k] for s in series), k)
+        return (-sum(s[k] for s in series), k)
+
+    keys = sorted(all_keys, key=sort_key)[:limit]
     return {
         "groups": totals_list,
+        "profiles": profiles,
+        "overlaps": overlap_matrix,
+        "totalItems": len(all_keys),
         "items": [
             dict(category(key, k), counts=[s[k] for s in series]) for k in keys
         ],
