@@ -7,11 +7,8 @@
       @click="sidebarVisible = false"
     ></div>
     <div class="sidebar-conversations" :class="{ hidden: !sidebarVisible }">
-      <div class="sidebar-header"><button class="sidebar-close" aria-label="关闭对话列表" @click="sidebarVisible=false">×</button>
-        <h3>
-          对话管理
-          <span class="conversation-count">{{ conversations.length }}</span>
-        </h3>
+      <div class="sidebar-header">
+        <h3>对话历史</h3>
         <button @click="createNewChat" class="new-chat-btn">
           <svg
             width="20"
@@ -30,23 +27,15 @@
         </button>
       </div>
 
-      <label class="conversation-search"
-        ><span>⌕</span
-        ><input
-          v-model="conversationSearch"
-          placeholder="搜索对话"
-          aria-label="搜索对话"
-      /></label>
       <div class="conversations-list">
         <div
-          v-for="conv in filteredConversations"
+          v-for="conv in conversations"
           :key="conv.id"
           :class="[
             'conversation-item',
             { active: currentConversationId === conv.id },
           ]"
           @click="switchConversation(conv.id)"
-          role="button" tabindex="0" @keydown.enter.self="switchConversation(conv.id)" @keydown.space.prevent.self="switchConversation(conv.id)"
         >
           <div class="conv-info">
             <div v-if="editingId === conv.id" class="conv-edit">
@@ -116,7 +105,7 @@
     <!-- 主聊天区域 -->
     <div class="main-chat-area">
       <div class="chat-header">
-        <button @click="toggleSidebar" class="sidebar-toggle" aria-label="切换对话列表">
+        <button @click="toggleSidebar" class="sidebar-toggle">
           <svg
             width="24"
             height="24"
@@ -137,7 +126,6 @@
           </h2>
         </div>
         <div class="header-actions">
-          <span class="model-label">DeepSeek</span>
           <span
             :class="[
               'connection-status',
@@ -181,35 +169,42 @@
               @error="handleImageError"
             />
           </div>
-          <div class="welcome-kicker">DEEPSEEK · 医疗数据助手</div>
-          <h3>从一个问题，读懂数据</h3>
+          <h3>您好，我是AI医疗助手</h3>
+          <p>
+            可以查询系统数据、比较人群差异、解释图表变化，也可以咨询医疗知识
+          </p>
+
           <div class="quick-prompts">
-            <div class="prompt-tabs">
-              <button
-                :class="{ active: promptCategory === 'data' }"
-                @click="promptCategory = 'data'"
-              >
-                数据分析</button
-              ><button
-                :class="{ active: promptCategory === 'health' }"
-                @click="promptCategory = 'health'"
-              >
-                健康咨询
-              </button>
-            </div>
+            <h4>快速开始</h4>
             <div class="prompt-grid">
-              <button
-                v-for="prompt in activePrompts"
-                :key="prompt.title"
+              <div
                 class="prompt-card"
-                @click="quickStart(prompt.question)"
+                @click="quickStart('当前哪些病种最多？')"
               >
-                <span class="prompt-icon">{{ prompt.icon }}</span
-                ><span class="prompt-text"
-                  ><strong>{{ prompt.title }}</strong
-                  ><small>{{ prompt.caption }}</small></span
-                ><span class="prompt-arrow">↗</span>
-              </button>
+                <span class="prompt-icon">🤧</span>
+                <span>病种排行</span>
+              </div>
+              <div
+                class="prompt-card"
+                @click="quickStart('比较男女病例的病种分布')"
+              >
+                <span class="prompt-icon">🩺</span>
+                <span>男女比较</span>
+              </div>
+              <div
+                class="prompt-card"
+                @click="quickStart('分析当前病例的年龄分布')"
+              >
+                <span class="prompt-icon">📋</span>
+                <span>年龄分布</span>
+              </div>
+              <div
+                class="prompt-card"
+                @click="quickStart('概括当前系统收录的数据')"
+              >
+                <span class="prompt-icon">👶</span>
+                <span>数据概况</span>
+              </div>
             </div>
           </div>
         </div>
@@ -236,14 +231,7 @@
                   <span class="message-author">{{
                     message.role === "assistant" ? "AI医疗助手" : "您"
                   }}</span>
-                  <span class="message-time">{{ message.time }}</span
-                  ><button
-                    v-if="message.role === 'assistant'"
-                    class="copy-answer"
-                    @click="copyAnswer(message.content)"
-                  >
-                    复制回答
-                  </button>
+                  <span class="message-time">{{ message.time }}</span>
                 </div>
                 <div
                   class="message-content"
@@ -301,7 +289,7 @@
           <textarea
             v-model="inputMessage"
             @keydown.enter.prevent="handleEnterKey"
-            placeholder="询问系统数据，或继续追问…"
+            placeholder="输入您的问题..."
             class="chat-input"
             :disabled="isLoading"
             rows="1"
@@ -368,75 +356,12 @@ export default {
     return {
       state: assistantState,
       inputMessage: "",
-      conversationSearch: "",
-      promptCategory: "data",
-      prompts: [
-        {
-          title: "病种排行",
-          caption: "数量、占比与并列排名",
-          icon: "▥",
-          question: "当前哪些病种最多？",
-        },
-        {
-          title: "人群比较",
-          caption: "比较男女的病种构成",
-          icon: "⇄",
-          question: "比较男女病例的病种分布",
-        },
-        {
-          title: "年龄分布",
-          caption: "分析不同年龄段的病例",
-          icon: "◴",
-          question: "分析当前病例的年龄分布",
-        },
-        {
-          title: "数据概况",
-          caption: "了解系统收录情况",
-          icon: "▦",
-          question: "概括当前系统收录的数据",
-        },
-        {
-          title: "感冒护理",
-          caption: "症状与就医建议",
-          icon: "＋",
-          question: "感冒时如何护理，什么情况需要就医？",
-        },
-        {
-          title: "高血压饮食",
-          caption: "了解日常饮食注意事项",
-          icon: "◇",
-          question: "高血压患者日常饮食注意事项",
-        },
-        {
-          title: "体检报告",
-          caption: "理解常见体检指标",
-          icon: "≡",
-          question: "如何看懂体检报告？",
-        },
-        {
-          title: "儿童发热",
-          caption: "了解应急处理方法",
-          icon: "⊕",
-          question: "儿童发烧应急处理方法",
-        },
-      ],
       editingId: null,
       editingTitle: "",
       sidebarVisible: !this.compact && window.innerWidth > 768,
     };
   },
   computed: {
-    activePrompts() {
-      return this.promptCategory === "data"
-        ? this.prompts.slice(0, 4)
-        : this.prompts.slice(4);
-    },
-    filteredConversations() {
-      const term = this.conversationSearch.trim().toLowerCase();
-      return this.conversations.filter((item) =>
-        item.title.toLowerCase().includes(term)
-      );
-    },
     conversations() {
       return this.state.conversations;
     },
@@ -505,14 +430,6 @@ export default {
     window.removeEventListener("resize", this.fitHeight);
   },
   methods: {
-    async copyAnswer(content) {
-      try {
-        await navigator.clipboard.writeText(content);
-        this.$message.success("回答已复制");
-      } catch (_) {
-        this.$message.error("复制失败，请选择文字复制");
-      }
-    },
     async initialize() {
       try {
         await initializeAssistant();
