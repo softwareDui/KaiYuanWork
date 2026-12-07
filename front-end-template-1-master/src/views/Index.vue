@@ -257,10 +257,12 @@
         <dv-loading>加载中...</dv-loading>
       </div>
     </transition>
+    <ChartSelectionAssistant :loading="loading" :get-targets="getAssistantTargets" @analyze="askAssistant($event)" />
   </div>
 </template>
 
 <script>
+import ChartSelectionAssistant from "../components/assistant/ChartSelectionAssistant.vue";
 import { observeCases } from "../api/caseUpdates";
 import { startChartAnalysis } from "../api/assistant";
 import { buildChartContext } from "../utils/assistantPresentation.mjs";
@@ -278,6 +280,7 @@ import {
 
 export default {
   name: "Index",
+  components: { ChartSelectionAssistant },
   data() {
     return {
       loading: true,
@@ -425,6 +428,7 @@ export default {
     },
   },
   methods: {
+    getAssistantTargets() { return [["ageChart","age","年龄分布"],["diseaseRadar","disease","病种构成"],["deptChart","department","科室构成"],["wordChart","disease","病种频次"],["bodyChart","body","身高与体重"]].map(([ref,topic,label])=>({element:this.$refs[ref],topic,label})); },
     async askAssistant(topic, targetDisease = null, changes = false,
       metric = "share"
     ) {

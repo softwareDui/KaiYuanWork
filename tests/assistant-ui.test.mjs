@@ -68,3 +68,13 @@ test('drawer scope follows pending graph or referenced card instead of later con
  assert.equal(activeAnalysisContext(conversation),current);
  assert.equal(activeAnalysisContext(null),null);
 });
+
+
+test('chart selection supports drag, point and rejects empty regions',async()=>{
+ const {pickChart}=await import('../front-end-template-1-master/src/utils/chartSelection.mjs');
+ const targets=[{topic:'age',rect:{left:10,top:10,width:100,height:100}},{topic:'disease',rect:{left:130,top:10,width:200,height:150}}];
+ assert.equal(pickChart({left:20,top:20,width:80,height:70},targets).topic,'age');
+ assert.equal(pickChart({left:145,top:40,width:0,height:0},targets).topic,'disease');
+ assert.equal(pickChart({left:400,top:400,width:50,height:60},targets),null);
+ assert.equal(pickChart({left:109,top:30,width:20,height:10},targets),null);
+});
