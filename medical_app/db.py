@@ -39,7 +39,7 @@ def install():
         c.select_db(name)
         q.execute("SHOW TABLES")
         tables = {next(iter(t.values())) for t in q}
-        if tables - {"tcm_state", "tcm_batches", "tcm_records"}:
+        if tables - {"tcm_state", "tcm_batches", "tcm_records", "tcm_settings"}:
             raise RuntimeError("请使用独立的空课程库")
         q.execute("""CREATE TABLE IF NOT EXISTS tcm_state (
             id INT PRIMARY KEY, digest CHAR(64), pool_line INT NOT NULL DEFAULT 0,
@@ -56,5 +56,12 @@ def install():
             batch_id INT NOT NULL, projection JSON NOT NULL, raw_record JSON NOT NULL,
             KEY batch_seq (batch_id,seq), FOREIGN KEY (batch_id) REFERENCES tcm_batches(id)
         ) ENGINE=InnoDB""")
+        q.execute("""CREATE TABLE IF NOT EXISTS tcm_settings (
+            id INT PRIMARY KEY,
+            interval_minutes INT NOT NULL DEFAULT 5,
+            batch_min INT NOT NULL DEFAULT 320,
+            batch_max INT NOT NULL DEFAULT 880
+        ) ENGINE=InnoDB""")
         q.execute("INSERT IGNORE INTO tcm_state(id) VALUES (1)")
+        q.execute("INSERT IGNORE INTO tcm_settings(id) VALUES (1)")
         c.commit()

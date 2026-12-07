@@ -4,8 +4,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 import csv
 import io
+import json
 import os
 import unittest
+import zipfile
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -96,7 +98,7 @@ class Integration(unittest.TestCase):
         self.assertEqual(self.post("/reports/generate", spec)["total"], 630)
         key = str(uuid4())
         with ThreadPoolExecutor(2) as pool:
-            a, b = list(pool.map(lambda _: ds.collect("manual", key), range(2)))
+            a, b = list(pool.map(lambda _: ds.collect("manual", key, count=1000), range(2)))
         self.assertEqual(a, b)
         self.assertEqual(a["total"], 2000)
         self.assertEqual(self.post("/tcm/collection", {"requestId": key}), a)
@@ -107,6 +109,33 @@ class Integration(unittest.TestCase):
         self.assertEqual(data["b"]["total"], 1227)
         csv_data = self.client.post("/tcm/cases/export", json=spec).data.decode("utf-8-sig")
         self.assertEqual(len(list(csv.reader(io.StringIO(csv_data)))), 631)
+        json_export = json.loads(
+            self.client.post("/tcm/cases/export", json={**spec, "format": "json"}).data.decode("utf-8")
+        )
+        self.assertEqual(json_export["total"], 630)
+        self.assertNotIn("presentIllness", json_export["items"][0])
+        xlsx_bytes = self.client.post("/tcm/cases/export", json={**spec, "format": "xlsx"}).data
+        with zipfile.ZipFile(io.BytesIO(xlsx_bytes)) as zf:
+            self.assertIn("xl/worksheets/sheet1.xml", zf.namelist())
+            sheet_xml = zf.read("xl/worksheets/sheet1.xml").decode("utf-8")
+            self.assertIn("医案编号", sheet_xml)
+        self.assertEqual(
+            self.client.post("/tcm/cases/export", json={**spec, "format": "pdf"}).status_code, 400
+        )
+        versions = self.client.get("/tcm/versions").json["data"]
+        self.assertEqual(versions[0]["method"], "manual")
+        self.assertEqual(versions[-1]["method"], "initial")
+        status_data = self.client.get("/tcm/collection").json["data"]
+        self.assertEqual(status_data["poolTotal"], 306633)
+        self.assertEqual(status_data["poolRemaining"], 304633)
+        missing_height = self.post(
+            "/tcm/cases/query", {"versionId": 1, "filters": {"missingField": "height"}}
+        )
+        self.assertGreater(missing_height["total"], 0)
+        missing_tcm = self.post(
+            "/tcm/cases/query", {"versionId": 1, "filters": {"missingField": "tcmDiagnosis"}}
+        )
+        self.assertEqual(missing_tcm["total"], 1000 - 29)
         for key in query.DIMENSIONS:
             item = self.post(
                 "/tcm/compare", {"versionId": 1, "dimension": key, "groupA": spec["filters"]}
@@ -137,7 +166,7 @@ class Integration(unittest.TestCase):
         with patch.object(ds, "INTERVAL", timedelta(0)):
             self.assertEqual(ds.collect("auto")["inserted"], 0)
             self.client.patch("/tcm/collection", json={"enabled": True})
-            batch = ds.collect("auto")
+            batch = ds.collect("auto", count=1000)
         self.assertEqual(batch["total"], 2000)
         self.assertEqual(ds.collect("auto")["inserted"], 0)
         self.assertEqual(query.totals(query.scope(batch["versionId"], {}))["coverage"]["western"], 101)
@@ -182,3 +211,31 @@ class Integration(unittest.TestCase):
             self.assertEqual(ds.collect("manual", str(uuid4()))["inserted"], 3)
             self.assertEqual(ds.collect("manual", str(uuid4()))["inserted"], 0)
         self.assertEqual(ds.status()["total"], 1003)
+
+    def test_dynamic_batch_and_interval(self):
+        res = self.client.patch("/tcm/collection", json={"intervalMinutes": 12})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json["data"]["intervalMinutes"], 12)
+        self.assertEqual(self.client.get("/tcm/collection").json["data"]["intervalMinutes"], 12)
+
+        for bad in (
+            {},
+            {"intervalMinutes": 0},
+            {"intervalMinutes": -5},
+            {"intervalMinutes": 1441},
+            {"intervalMinutes": "10"},
+            {"intervalMinutes": True},
+        ):
+            self.assertEqual(self.client.patch("/tcm/collection", json=bad).status_code, 400)
+
+        key = str(uuid4())
+        manual = self.post("/tcm/collection", {"requestId": key})
+        self.assertTrue(ds.BATCH_MIN <= manual["inserted"] <= ds.BATCH_MAX)
+        self.assertEqual(manual["total"], 1000 + manual["inserted"])
+        self.assertEqual(self.post("/tcm/collection", {"requestId": key}), manual)
+
+        with patch.object(ds, "INTERVAL", timedelta(0)):
+            self.client.patch("/tcm/collection", json={"enabled": True, "intervalMinutes": 15})
+            auto_batch = ds.collect("auto")
+            self.assertTrue(ds.BATCH_MIN <= auto_batch["inserted"] <= ds.BATCH_MAX)
+            self.assertEqual(self.client.get("/tcm/collection").json["data"]["intervalMinutes"], 15)

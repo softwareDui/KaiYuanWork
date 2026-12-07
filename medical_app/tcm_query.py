@@ -147,7 +147,8 @@ def scope(v, filters, after=None, item=None):
             terms.append("LOCATE(%s,raw_record->>'$.content')>0")
             args.append(value.strip())
         elif key == "missingField":
-            dimension(value)
+            if not isinstance(value, str) or (value not in DIMENSIONS and value not in COVERAGE):
+                raise BadRequest("不支持该缺失字段")
             terms.append(f"NOT ({present(value)})")
         else:
             condition(key, value, terms, args)

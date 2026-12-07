@@ -1,7 +1,9 @@
 import csv
 import io
 import json
+import zipfile
 from uuid import UUID
+from xml.sax.saxutils import escape as xml_escape
 
 from flask import Blueprint, Response, jsonify, request
 from pymysql.cursors import SSDictCursor
@@ -33,12 +35,18 @@ def collection():
             raise BadRequest("缺少有效的采集请求编号")
         return ok(dataset.collect("manual", key))
     if request.method == "PATCH":
-        enabled = body().get("enabled")
-        if type(enabled) is not bool:
-            raise BadRequest("请指定自动采集状态")
-        with connect() as c, c.cursor() as q:
-            q.execute("UPDATE tcm_state SET enabled=%s WHERE id=1", (enabled,))
-            c.commit()
+        payload = body()
+        has_enabled = "enabled" in payload
+        has_interval = "intervalMinutes" in payload
+        if not has_enabled and not has_interval:
+            raise BadRequest("请指定自动采集状态或时间间隔")
+        enabled = payload.get("enabled") if has_enabled else None
+        interval_minutes = payload.get("intervalMinutes") if has_interval else None
+        if has_enabled and type(enabled) is not bool:
+            raise BadRequest("请指定有效的自动采集状态")
+        if has_interval and (type(interval_minutes) is not int or not 1 <= interval_minutes <= 1440):
+            raise BadRequest("自动采集时间间隔需为 1 至 1440 分钟的整数")
+        return ok(dataset.update_settings(enabled=enabled, interval_minutes=interval_minutes))
     return ok(dataset.status())
 
 
@@ -46,7 +54,16 @@ def collection():
 def versions():
     with connect() as c, c.cursor() as q:
         q.execute("SELECT * FROM tcm_batches ORDER BY id DESC")
-        return ok([dataset.batch_info(row) for row in q])
+        return ok(
+            [
+                {
+                    **dataset.batch_info(row),
+                    "method": row["method"],
+                    "sourceCode": row["source_code"],
+                }
+                for row in q
+            ]
+        )
 
 
 @bp.post("/cases/query")
@@ -77,16 +94,177 @@ def detail(uid):
     )
 
 
+def _safe_cell(value):
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+def _xlsx_column_name(index):
+    name = ""
+    n = index + 1
+    while n:
+        n, rem = divmod(n - 1, 26)
+        name = chr(65 + rem) + name
+    return name
+
+
+def _build_xlsx(headers, rows):
+    """Build a minimal valid OOXML workbook with styled header row using stdlib zipfile."""
+    sheet_rows = [headers, *rows]
+    xml_parts = [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<cols>'
+        '<col min="1" max="1" width="20" customWidth="1"/>'
+        '<col min="2" max="3" width="8" customWidth="1"/>'
+        '<col min="4" max="4" width="24" customWidth="1"/>'
+        '<col min="5" max="6" width="18" customWidth="1"/>'
+        '<col min="7" max="7" width="20" customWidth="1"/>'
+        '<col min="8" max="8" width="22" customWidth="1"/>'
+        '</cols><sheetData>'
+    ]
+    for r_idx, row in enumerate(sheet_rows, start=1):
+        style = ' s="1"' if r_idx == 1 else ""
+        cells = []
+        for c_idx, val in enumerate(row):
+            ref = f"{_xlsx_column_name(c_idx)}{r_idx}"
+            if val is None or val == "":
+                continue
+            if isinstance(val, (int, float)) and not isinstance(val, bool) and r_idx > 1:
+                cells.append(f'<c r="{ref}"{style}><v>{val}</v></c>')
+            else:
+                text = xml_escape(str(val))
+                cells.append(
+                    f'<c r="{ref}" t="inlineStr"{style}><is><t xml:space="preserve">{text}</t></is></c>'
+                )
+        xml_parts.append(f'<row r="{r_idx}">{"".join(cells)}</row>')
+    xml_parts.append("</sheetData></worksheet>")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(
+            "[Content_Types].xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            '<Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/xl/workbook.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            '<Override PartName="/xl/worksheets/sheet1.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            '<Override PartName="/xl/styles.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+            "</Types>",
+        )
+        zf.writestr(
+            "_rels/.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+            'Target="xl/workbook.xml"/>'
+            "</Relationships>",
+        )
+        zf.writestr(
+            "xl/workbook.xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            '<sheets><sheet name="医案导出" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        )
+        zf.writestr(
+            "xl/_rels/workbook.xml.rels",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+            'Target="worksheets/sheet1.xml"/>'
+            '<Relationship Id="rId2" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" '
+            'Target="styles.xml"/>'
+            "</Relationships>",
+        )
+        zf.writestr(
+            "xl/styles.xml",
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<fonts count="2">'
+            '<font><sz val="11"/><name val="Microsoft YaHei"/></font>'
+            '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Microsoft YaHei"/></font>'
+            "</fonts>"
+            '<fills count="3">'
+            '<fill><patternFill patternType="none"/></fill>'
+            '<fill><patternFill patternType="gray125"/></fill>'
+            '<fill><patternFill patternType="solid"><fgColor rgb="FF133A63"/></patternFill></fill>'
+            "</fills>"
+            '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            '<cellXfs count="2">'
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+            "</cellXfs></styleSheet>",
+        )
+        zf.writestr("xl/worksheets/sheet1.xml", "".join(xml_parts))
+    return buf.getvalue()
+
+
 @bp.post("/cases/export")
 def export_cases():
-    v, (where, args) = query.selected(body())
+    payload = body()
+    fmt = payload.get("format", "csv")
+    if fmt not in ("csv", "json", "xlsx"):
+        raise BadRequest("不支持的导出格式，请选择 csv、xlsx 或 json")
+    v, (where, args) = query.selected(payload)
+    headers = ["医案编号", "性别", "年龄", "主诉关键词", "证型", "方剂", "西医诊断", "采集时间"]
+
+    if fmt == "json":
+        with connect() as c, c.cursor(SSDictCursor) as q:
+            q.execute(f"SELECT {query.COLUMNS} FROM tcm_records WHERE {where} ORDER BY seq DESC", args)
+            items = [query.record(row) for row in q]
+        content = json.dumps(
+            {"versionId": v, "total": len(items), "items": items},
+            ensure_ascii=False,
+            indent=2,
+        )
+        return Response(
+            content,
+            mimetype="application/json; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="cases-{v}.json"'},
+        )
+
+    if fmt == "xlsx":
+        with connect() as c, c.cursor() as q:
+            q.execute(f"SELECT COUNT(*) AS n FROM tcm_records WHERE {where}", args)
+            total = q.fetchone()["n"]
+            if total > 50000:
+                raise BadRequest("Excel 单次最多导出 50,000 条，请缩小筛选范围或改用 CSV 导出")
+            q.execute(f"SELECT {query.COLUMNS} FROM tcm_records WHERE {where} ORDER BY seq DESC", args)
+            rows = []
+            for row in q:
+                r = query.record(row)
+                rows.append(
+                    [
+                        _safe_cell(r["id"]),
+                        _safe_cell(r["sex"]),
+                        r["age"],
+                        _safe_cell("、".join(r["symptoms"])),
+                        _safe_cell(r["syndrome"]),
+                        _safe_cell(r["formula"]),
+                        _safe_cell(r["western"]),
+                        _safe_cell(r["collectedAt"]),
+                    ]
+                )
+        return Response(
+            _build_xlsx(headers, rows),
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="cases-{v}.xlsx"'},
+        )
 
     def stream():
         buffer = io.StringIO()
         writer = csv.writer(buffer)
-        writer.writerow(
-            ["医案编号", "性别", "年龄", "主诉关键词", "证型", "方剂", "西医诊断", "采集时间"]
-        )
+        writer.writerow(headers)
         yield "\ufeff" + buffer.getvalue()
         with connect() as c, c.cursor(SSDictCursor) as q:
             q.execute(f"SELECT {query.COLUMNS} FROM tcm_records WHERE {where} ORDER BY seq DESC", args)
@@ -105,14 +283,7 @@ def export_cases():
                         r["western"],
                         r["collectedAt"],
                     ]
-                    writer.writerow(
-                        [
-                            "'" + s
-                            if isinstance(s, str) and s.lstrip().startswith(("=", "+", "-", "@"))
-                            else s
-                            for s in cells
-                        ]
-                    )
+                    writer.writerow([_safe_cell(s) for s in cells])
                 yield buffer.getvalue()
 
     return Response(

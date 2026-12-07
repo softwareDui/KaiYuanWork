@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import random
 import re
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -15,7 +16,11 @@ SOURCE = "tcm_struct_general_v2"
 SEED = "collection_seed.jsonl"
 POOL = "collection_pool.jsonl"
 BATCH_SIZE = 1000
-INTERVAL = timedelta(minutes=5)
+BATCH_MIN = 320
+BATCH_MAX = 880
+DEFAULT_INTERVAL = timedelta(minutes=5)
+INTERVAL = DEFAULT_INTERVAL
+_RNG = random.SystemRandom()
 SYMPTOMS = (
     "咳嗽",
     "咳痰",
@@ -185,14 +190,56 @@ def batch_info(row):
     }
 
 
+def _settings(q):
+    try:
+        q.execute("SELECT interval_minutes, batch_min, batch_max FROM tcm_settings WHERE id=1")
+        row = q.fetchone()
+        if row:
+            return row
+    except Exception:
+        pass
+    return {
+        "interval_minutes": int(DEFAULT_INTERVAL.total_seconds() // 60),
+        "batch_min": BATCH_MIN,
+        "batch_max": BATCH_MAX,
+    }
+
+
+def _effective_interval(settings):
+    if INTERVAL != DEFAULT_INTERVAL:
+        return INTERVAL
+    return timedelta(minutes=settings["interval_minutes"])
+
+
+def update_settings(*, enabled=None, interval_minutes=None):
+    if enabled is None and interval_minutes is None:
+        raise ValueError("请指定要更新的采集设置")
+    if interval_minutes is not None:
+        if type(interval_minutes) is not int or not 1 <= interval_minutes <= 1440:
+            raise ValueError("自动采集时间间隔需为 1 至 1440 分钟的整数")
+    with connect() as c, c.cursor() as q:
+        if enabled is not None:
+            q.execute("UPDATE tcm_state SET enabled=%s WHERE id=1", (enabled,))
+        if interval_minutes is not None:
+            q.execute("UPDATE tcm_settings SET interval_minutes=%s WHERE id=1", (interval_minutes,))
+        c.commit()
+    return status()
+
+
 def status():
     with connect() as c, c.cursor() as q:
         q.execute("SELECT * FROM tcm_state WHERE id=1")
         state = q.fetchone()
         batch = latest(q)
-    more = state["pool_line"] < files()[POOL]["count"]
+        settings = _settings(q)
+    file_info = files()
+    seed_total = file_info[SEED]["count"]
+    pool_count = file_info[POOL]["count"]
+    remaining = max(0, pool_count - state["pool_line"])
+    more = state["pool_line"] < pool_count
     online = bool(state["scheduler_seen"] and now() - state["scheduler_seen"] < timedelta(seconds=45))
-    due = batch["completed_at"] + INTERVAL
+    interval = _effective_interval(settings)
+    due = batch["completed_at"] + interval
     return {
         **batch_info(batch),
         "online": online,
@@ -200,15 +247,24 @@ def status():
         "failed": bool(state["failed"]),
         "hasMore": more,
         "nextAt": due.isoformat() if online and more and state["enabled"] else None,
+        "poolTotal": seed_total + pool_count,
+        "poolRemaining": remaining,
+        "batchSize": BATCH_SIZE,
+        "batchMin": settings["batch_min"],
+        "batchMax": settings["batch_max"],
+        "intervalMinutes": settings["interval_minutes"],
+        "sourceCode": SOURCE,
+        "schedulerSeen": state["scheduler_seen"].isoformat() if state["scheduler_seen"] else None,
     }
 
 
-def collect(method, request_id=None):
+def collect(method, request_id=None, count=None):
     info = verify([SEED, POOL])
     digest = hashlib.sha256((info[SEED]["sha256"] + info[POOL]["sha256"]).encode()).hexdigest()
     with connect() as c, c.cursor() as q:
         q.execute("SELECT * FROM tcm_state WHERE id=1 FOR UPDATE")
         state = q.fetchone()
+        settings = _settings(q)
         if state["digest"] and state["digest"] != digest:
             raise ValueError("采集数据与库内指纹不一致")
         if request_id:
@@ -220,20 +276,29 @@ def collect(method, request_id=None):
         remaining = info[POOL]["count"] - state["pool_line"]
         if method == "auto":
             q.execute("UPDATE tcm_state SET scheduler_seen=%s WHERE id=1", (now(),))
+        interval = _effective_interval(settings)
         if last and (
             method == "initial"
             or not remaining
             or method == "auto"
-            and (not state["enabled"] or now() - last["completed_at"] < INTERVAL)
+            and (not state["enabled"] or now() - last["completed_at"] < interval)
         ):
             c.commit()
             return {**batch_info(last), "inserted": 0}
-        count = min(BATCH_SIZE, remaining) if last else info[SEED]["count"]
-        rows, offset = read_batch(POOL if last else SEED, state["pool_offset"], count)
+        if not last:
+            batch_count = info[SEED]["count"]
+        else:
+            target = (
+                count
+                if count is not None
+                else _RNG.randint(settings["batch_min"], settings["batch_max"])
+            )
+            batch_count = min(target, remaining)
+        rows, offset = read_batch(POOL if last else SEED, state["pool_offset"], batch_count)
         q.execute(
             """INSERT INTO tcm_batches(request_id,method,added,total,completed_at,source_code)
                      VALUES (%s,%s,%s,%s,%s,%s)""",
-            (request_id, method, count, count + (last["total"] if last else 0), now(), SOURCE),
+            (request_id, method, batch_count, batch_count + (last["total"] if last else 0), now(), SOURCE),
         )
         version = q.lastrowid
         # The source has unique IDs. A duplicate indicates corruption: roll back the whole batch.
@@ -251,7 +316,7 @@ def collect(method, request_id=None):
         )
         q.execute(
             "UPDATE tcm_state SET digest=%s,pool_line=%s,pool_offset=%s,failed=0 WHERE id=1",
-            (digest, state["pool_line"] + count if last else 0, offset if last else 0),
+            (digest, state["pool_line"] + batch_count if last else 0, offset if last else 0),
         )
         q.execute("UPDATE tcm_batches SET completed_at=%s WHERE id=%s", (now(), version))
         result = batch_info(latest(q))
