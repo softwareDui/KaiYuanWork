@@ -386,7 +386,7 @@ sequenceDiagram
     end
 ```
 
-新增 HTTP 接口时优先加入对应业务蓝图。新增独立业务域时，在应用工厂注册蓝图。前端页面和导航分别放在 Vue 项目的 `src/views/` 与 `src/router/`。组员可通过 `create_app(initialize=False)` 创建测试应用，跳过建表、模型加载和爬虫初始化。使用 `python -m unittest discover -s tests` 运行模块协作测试。
+新增 HTTP 接口时优先加入对应业务蓝图。新增独立业务域时，在应用工厂注册蓝图。前端页面和导航分别放在 Vue 项目的 `src/views/` 与 `src/router/`。组员可通过 `create_app(initialize=False)` 创建测试应用，跳过迁移检查、模型加载和爬虫初始化。使用 `python -m unittest discover -s tests` 运行模块协作测试。
 
 ### 数据格式
 - API响应格式：JSON
@@ -429,3 +429,6 @@ sequenceDiagram
 ---
 
 **声明**：本系统提供的医疗建议仅供参考，不能替代专业医生的诊断和治疗。如有健康问题，请及时就医。
+
+
+数据库结构由 Flyway 管理，启动前运行 `python scripts/migrate_assistant.py`；配置 `FLYWAY_EXECUTABLE` 或将官方 Flyway CLI 加入 PATH。升级前先备份原 medicalinfo，禁止重导初始化 SQL 覆盖已有数据。工作区支持会话搜索定位、置顶、收藏、分页、批量删除及停止生成，详细协议见 docs/assistant-data-analysis.md。

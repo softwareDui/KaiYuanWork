@@ -1,685 +1,500 @@
 <template>
-  <div class="ai-chat-modern" :class="{ compact }">
-    <!-- 左侧对话列表 -->
+  <div
+    class="assistant-workspace"
+    :class="{ compact }"
+    @keydown.esc="
+      searchOpen = false;
+      sidebarOpen = false;
+    "
+  >
     <div
-      v-if="sidebarVisible"
-      class="sidebar-backdrop"
-      @click="sidebarVisible = false"
+      v-if="sidebarOpen"
+      class="conversation-backdrop"
+      @click="sidebarOpen = false"
     ></div>
-    <div class="sidebar-conversations" :class="{ hidden: !sidebarVisible }">
-      <div class="sidebar-header">
-        <h3>对话历史</h3>
-        <button @click="createNewChat" class="new-chat-btn">
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-          >
-            <path
-              d="M12 5v14M5 12h14"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-          新建对话
-        </button>
-      </div>
-
-      <div class="conversations-list">
-        <div
-          v-for="conv in conversations"
-          :key="conv.id"
-          :class="[
-            'conversation-item',
-            { active: currentConversationId === conv.id },
-          ]"
-          @click="switchConversation(conv.id)"
+    <ConversationSidebar
+      v-show="sidebarOpen"
+      :conversations="state.conversations"
+      :current-id="state.currentId"
+      :has-more="state.listHasMore"
+      :loading="loadingList"
+      @new="newChat"
+      @select="switchChat"
+      @close="sidebarOpen = false"
+      @search="searchOpen = true"
+      @rename="rename"
+      @update="update"
+      @remove="remove"
+      @more="moreConversations"
+    />
+    <main class="assistant-main">
+      <header class="assistant-header">
+        <button
+          class="sidebar-toggle"
+          @click="sidebarOpen = !sidebarOpen"
+          aria-label="切换对话列表"
         >
-          <div class="conv-info">
-            <div v-if="editingId === conv.id" class="conv-edit">
-              <input
-                v-model="editingTitle"
-                @keyup.enter="saveTitle(conv.id)"
-                @keyup.esc="cancelEdit"
-                @blur="saveTitle(conv.id)"
-                class="edit-input"
-                ref="editInput"
-              />
-            </div>
-            <div v-else class="conv-title">{{ conv.title }}</div>
-            <div class="conv-time">{{ formatDate(conv.updatedAt) }}</div>
-          </div>
-
-          <div class="conv-actions">
+          ☰
+        </button>
+        <h2>{{ current ? current.title : "AI助手" }}</h2>
+        <span class="model-badge">DeepSeek</span
+        ><span class="connection-state" :class="{ online: state.connected }">{{
+          state.connected ? "已连接" : "连接中"
+        }}</span>
+      </header>
+      <div v-if="reference" class="reference-notice">
+        <span>追问：{{ reference.label }}</span
+        ><button @click="reference = null">取消引用</button>
+      </div>
+      <div v-if="state.error || error" class="assistant-error" role="alert">
+        {{ error || state.error
+        }}<button v-if="!state.ready" @click="initialize">重新连接</button>
+      </div>
+      <div ref="scroller" class="assistant-scroll" @scroll="onScroll">
+        <div v-if="!messages.length" class="assistant-welcome">
+          <span class="welcome-mark">✦</span>
+          <h3>今天想了解什么？</h3>
+          <div class="welcome-tabs">
             <button
-              @click.stop="startEdit(conv)"
-              class="action-btn"
-              title="重命名"
+              :class="{ active: category === 'data' }"
+              @click="category = 'data'"
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-              >
-                <path
-                  d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"
-                  stroke-width="2"
-                />
-                <path
-                  d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"
-                  stroke-width="2"
-                />
-              </svg>
+              数据分析</button
+            ><button
+              :class="{ active: category === 'health' }"
+              @click="category = 'health'"
+            >
+              医疗咨询
             </button>
-            <button
-              @click.stop="deleteConversation(conv.id)"
-              class="action-btn delete"
-              title="删除"
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-              >
-                <path
-                  d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"
-                  stroke-width="2"
-                />
+          </div>
+          <div class="welcome-prompts">
+            <button v-for="(p, index) in prompts" :key="p[0]" @click="preset(p[1])" :title="p[1]">
+              <svg class="prompt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <template v-if="category === 'data'">
+                  <path v-if="index === 0" d="M5 19V13M12 19V5M19 19V9" />
+                  <path v-else-if="index === 1" d="M8 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM16 11a3 3 0 1 0 0-6M2 20v-3a6 6 0 0 1 12 0v3M17 14a5 5 0 0 1 5 5v1" />
+                  <path v-else-if="index === 2" d="M3 19h18M3 17c5 0 4-12 9-12s4 12 9 12" />
+                  <path v-else d="M13 3v8h8A9 9 0 1 1 13 3ZM16 3a8 8 0 0 1 5 5h-5V3Z" />
+                </template>
+                <template v-else>
+                  <path v-if="index === 0" d="M5 12h4l2-6 3 12 2-6h3M4 4h16v16H4Z" />
+                  <path v-else-if="index === 1" d="M12 7c-6-5-12 3-7 10 3 5 5 2 7 2s4 3 7-2c5-7-1-15-7-10ZM12 7V3m0 2 4-2" />
+                  <path v-else-if="index === 2" d="M8 3h8v3H8ZM8 4H5v17h14V4h-3M8 11h8M8 15h5" />
+                  <path v-else d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0ZM12 10v7M17 6h3M17 10h2" />
+                </template>
               </svg>
+              <span class="prompt-label">{{ p[0] }}</span>
             </button>
           </div>
         </div>
-
-        <div v-if="conversations.length === 0" class="no-conversations">
-          暂无对话记录
-        </div>
-      </div>
-    </div>
-
-    <!-- 主聊天区域 -->
-    <div class="main-chat-area">
-      <div class="chat-header">
-        <button @click="toggleSidebar" class="sidebar-toggle">
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-          >
-            <path
-              d="M3 12h18M3 6h18M3 18h18"
-              stroke-width="2"
-              stroke-linecap="round"
-            />
-          </svg>
-        </button>
-        <div class="header-info">
-          <h2>
-            {{ currentConversation ? currentConversation.title : "AI医疗助手" }}
-          </h2>
-        </div>
-        <div class="header-actions">
-          <span
-            :class="[
-              'connection-status',
-              wsConnected ? 'connected' : 'disconnected',
-            ]"
-          >
-            <span class="status-dot"></span>
-            {{ wsConnected ? "已连接" : "未连接" }}
-          </span>
-        </div>
-      </div>
-
-      <div v-if="currentConversation" class="analysis-context">
-        <span>{{ contextLabel }}</span>
-        <span v-if="hasNewVersion"
-          >已有新版本 V{{ state.latestVersionId }}</span
-        >
-      </div>
-      <div
-        v-if="currentConversation && currentConversation.cardReference"
-        class="analysis-context"
-      >
-        <span>追问：{{ currentConversation.cardReference.label }}</span
-        ><button @click="cancelReference">取消引用</button>
-      </div>
-      <div
-        v-if="state.error || (currentConversation && currentConversation.error)"
-        class="analysis-error"
-        role="alert"
-      >
-        {{ state.error || currentConversation.error }}
-        <button v-if="!state.ready" @click="initialize">重试连接</button>
-      </div>
-      <div class="chat-content">
-        <!-- 欢迎界面 -->
-        <div v-if="!currentMessages.length" class="welcome-screen">
-          <div class="welcome-icon">
-            <img
-              src="../../assets/doctor-avatar.svg"
-              alt="AI助手"
-              @error="handleImageError"
-            />
-          </div>
-          <h3>您好，我是AI医疗助手</h3>
-          <p>
-            可以查询系统数据、比较人群差异、解释图表变化，也可以咨询医疗知识
-          </p>
-
-          <div class="quick-prompts">
-            <h4>快速开始</h4>
-            <div class="prompt-grid">
-              <div
-                class="prompt-card"
-                @click="quickStart('当前哪些病种最多？')"
-              >
-                <span class="prompt-icon">🤧</span>
-                <span>病种排行</span>
-              </div>
-              <div
-                class="prompt-card"
-                @click="quickStart('比较男女病例的病种分布')"
-              >
-                <span class="prompt-icon">🩺</span>
-                <span>男女比较</span>
-              </div>
-              <div
-                class="prompt-card"
-                @click="quickStart('分析当前病例的年龄分布')"
-              >
-                <span class="prompt-icon">📋</span>
-                <span>年龄分布</span>
-              </div>
-              <div
-                class="prompt-card"
-                @click="quickStart('概括当前系统收录的数据')"
-              >
-                <span class="prompt-icon">👶</span>
-                <span>数据概况</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 消息列表 -->
-        <div v-else class="messages-container" ref="messagesContainer">
-          <div
-            v-for="(message, index) in currentMessages"
-            :key="index"
-            class="message-wrapper"
-          >
-            <div :class="['message-row', message.role]">
-              <div class="message-avatar">
-                <img
-                  v-if="message.role === 'assistant'"
-                  src="../../assets/doctor-avatar.svg"
-                  alt="助手"
-                  @error="handleImageError"
-                />
-                <div v-else class="user-icon">用</div>
-              </div>
-              <div class="message-body">
-                <div class="message-header">
-                  <span class="message-author">{{
-                    message.role === "assistant" ? "AI医疗助手" : "您"
-                  }}</span>
-                  <span class="message-time">{{ message.time }}</span>
-                </div>
-                <div
-                  class="message-content"
-                  v-html="formatMessage(message.content)"
-                ></div>
-                <EvidenceCard
-                  v-for="(evidence, index) in message.evidence || []"
-                  :key="index"
-                  :evidence="evidence"
-                  :latest-version-id="state.latestVersionId"
-                  :busy="isLoading"
-                  @navigate="navigateEvidence"
-                  @followup="referenceCard(message, index)"
-                  @refresh="refreshCard(message, index)"
-                />
-                <button
-                  v-if="message.role === 'user' && message.status === 'failed'"
-                  class="analysis-retry"
-                  @click="retryMessage(message)"
-                >
-                  重试这条消息
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 加载中 -->
-          <div v-if="isLoading" class="message-wrapper">
-            <div class="message-row assistant">
-              <div class="message-avatar">
-                <img
-                  src="../../assets/doctor-avatar.svg"
-                  alt="助手"
-                  @error="handleImageError"
-                />
-              </div>
-              <div class="message-body">
-                <div class="message-header">
-                  <span class="message-author">AI医疗助手</span>
-                </div>
-                <div class="typing-animation">
-                  <span></span>
-                  <span></span>
-                  <span></span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 输入区域 -->
-      <div class="chat-input-area">
-        <div class="input-container">
-          <textarea
-            v-model="inputMessage"
-            @keydown.enter.prevent="handleEnterKey"
-            placeholder="输入您的问题..."
-            class="chat-input"
-            :disabled="isLoading"
-            rows="1"
-            ref="chatInput"
-          ></textarea>
+        <div v-else class="assistant-messages">
           <button
-            @click="sendMessage"
-            :disabled="!inputMessage.trim() || isLoading || !wsConnected"
-            class="send-btn"
-            aria-label="发送问题"
+            v-if="current.hasMore"
+            class="load-more"
+            :disabled="loadingHistory"
+            @click="earlier"
           >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-            >
-              <path
-                d="M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-            </svg>
+            {{ loadingHistory ? "加载中…" : "加载更早消息" }}
           </button>
-        </div>
-        <div class="input-tips">
-          <span v-if="isLoading" class="send-status">正在等待回复…</span>
-          <span v-else-if="failedMessage" class="send-failed"
-            >发送失败，内容已恢复，可直接重试</span
+          <article
+            v-for="message in messages"
+            :key="message.role + message.requestId"
+            class="assistant-message"
+            :class="[
+              message.role,
+              {
+                highlighted:
+                  hit &&
+                  message.requestId === hit.requestId &&
+                  message.role === hit.role,
+              },
+            ]"
+            :data-request="message.requestId"
+            :data-role="message.role"
           >
-          <span>Shift + Enter 换行 | Enter 发送</span>
+            <div class="message-meta">
+              <strong>{{
+                message.role === "assistant" ? "AI助手" : "您"
+              }}</strong
+              ><time>{{ formatTime(message.time) }}</time
+              ><button
+                v-if="message.role === 'assistant'"
+                @click="copy(message.content)"
+              >
+                复制
+              </button>
+            </div>
+            <div class="message-text" v-html="markdown(message.content)"></div>
+            <EvidenceCard
+              v-for="(evidence, index) in message.evidence || []"
+              :key="index"
+              :evidence="evidence"
+              :latest-version-id="state.latestVersionId"
+              :busy="busy"
+              @navigate="navigate"
+              @followup="referenceCard(message, index)"
+              @refresh="refreshCard(message, index)"
+            />
+            <span v-if="message.status === 'cancelled'" class="message-status"
+              >已停止生成</span
+            ><button
+              v-if="message.role === 'user' && message.status === 'failed'"
+              class="retry-button"
+              @click="retry(message)"
+            >
+              发送失败，重试
+            </button>
+          </article>
+          <div v-if="busy" class="generation-status" role="status">
+            正在分析<span>…</span>
+          </div>
         </div>
       </div>
-    </div>
+      <AssistantComposer
+        ref="composer"
+        v-model="draft"
+        :busy="busy"
+        :connected="state.connected"
+        :submitting="submitting"
+        @send="send"
+        @stop="stop"
+      />
+    </main>
+    <ConversationSearch
+      v-if="searchOpen"
+      @close="searchOpen = false"
+      @select="openHit"
+    />
   </div>
 </template>
-
 <script>
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import EvidenceCard from "./EvidenceCard.vue";
+import ConversationSidebar from "./ConversationSidebar.vue";
+import ConversationSearch from "./ConversationSearch.vue";
+import AssistantComposer from "./AssistantComposer.vue";
+import * as api from "../../api/assistant";
 import {
   analysisTitle,
   analysisScope,
-  activeAnalysisContext,
 } from "../../utils/assistantPresentation.mjs";
-import EvidenceCard from "./EvidenceCard.vue";
-import {
-  assistantState,
-  initializeAssistant,
-  createConversation,
-  selectConversation,
-  renameConversation,
-  deleteConversation,
-  sendQuestion,
-  checkLatestVersion,
-} from "../../api/assistant";
-
 export default {
   name: "AssistantPanel",
-  components: { EvidenceCard },
-  props: { compact: { type: Boolean, default: false } },
+  components: {
+    EvidenceCard,
+    ConversationSidebar,
+    ConversationSearch,
+    AssistantComposer,
+  },
+  props: { compact: Boolean },
   data() {
     return {
-      state: assistantState,
-      inputMessage: "",
-      editingId: null,
-      editingTitle: "",
-      sidebarVisible: !this.compact && window.innerWidth > 768,
+      state: api.assistantState,
+      sidebarOpen: !this.compact && window.innerWidth > 768,
+      searchOpen: false,
+      error: "",
+      category: "data",
+      drafts: {},
+      reference: null,
+      hit: null,
+      submitting: false,
+      loadingHistory: false,
+      loadingList: false,
+      follow: true,
     };
   },
   computed: {
-    conversations() {
-      return this.state.conversations;
-    },
-    currentConversationId() {
-      return this.state.currentId;
-    },
-    currentConversation() {
-      return this.conversations.find(
-        (item) => item.id === this.state.currentId
+    current() {
+      return this.state.conversations.find(
+        (c) => c.id === this.state.currentId
       );
     },
-    currentMessages() {
-      return this.currentConversation
-        ? this.currentConversation.messages || []
-        : [];
+    messages() {
+      return this.current?.messages || [];
     },
-    isLoading() {
-      return this.currentMessages.some(
-        (item) => item.status === "sending" || item.status === "pending"
+    busy() {
+      return this.messages.some((m) =>
+        ["sending", "pending"].includes(m.status)
       );
     },
-    failedMessage() {
-      return this.currentMessages.some((item) => item.status === "failed");
+    draft: {
+      get() {
+        return this.drafts[this.state.currentId] || "";
+      },
+      set(value) {
+        this.$set(this.drafts, this.state.currentId, value);
+        localStorage.setItem("assistant_draft_" + this.state.currentId, value);
+      },
     },
-    wsConnected() {
-      return this.state.connected;
-    },
-    contextLabel() {
-      const context = activeAnalysisContext(this.currentConversation) || {};
-      const range = context.fromVersionId
-        ? `V${context.fromVersionId} → V${context.toVersionId}`
-        : `V${context.versionId || "—"}`;
-      const subject =
-        context.mode === "groups"
-          ? (context.groups || []).map((group) => group.label).join(" / ")
-          : context.targetDisease || "";
-      return context.mode === "groups"
-        ? `人群比较 · ${subject} ${range}`
-        : analysisScope(context);
-    },
-    hasNewVersion() {
-      const context =
-        this.currentConversation && this.currentConversation.context;
-      return context && this.state.latestVersionId > context.versionId;
+    prompts() {
+      return this.category === "data"
+        ? [
+            ["病种排行", "当前哪些病种最多？"],
+            ["人群比较", "比较男女病例的病种分布"],
+            ["年龄分布", "分析当前病例的年龄分布"],
+            ["数据概况", "概括当前系统收录的数据"],
+          ]
+        : [
+            ["感冒护理", "感冒时如何护理，什么情况需要就医？"],
+            ["高血压饮食", "高血压患者日常饮食注意事项"],
+            ["体检报告", "如何看懂体检报告？"],
+            ["儿童发热", "儿童发烧应急处理方法"],
+          ];
     },
   },
   watch: {
-    currentMessages: {
+    "state.currentId": {
+      immediate: true,
+      handler(id) {
+        if (id && !Object.prototype.hasOwnProperty.call(this.drafts, id))
+          this.$set(
+            this.drafts,
+            id,
+            localStorage.getItem("assistant_draft_" + id) || ""
+          );
+        this.reference = null;
+        this.hit = null;
+        this.follow = true;
+        this.$nextTick(() => this.bottom());
+      },
+    },
+    messages: {
       deep: true,
       handler() {
-        this.$nextTick(this.scrollToBottom);
+        if (this.follow && !this.loadingHistory && !this.hit)
+          this.$nextTick(this.bottom);
       },
     },
   },
   mounted() {
     this.initialize();
-    this.fitHeight();
-    window.addEventListener("resize", this.fitHeight);
-    this.versionTimer = setInterval(
-      () => checkLatestVersion().catch(() => {}),
+    this.fit();
+    window.addEventListener("resize", this.fit);
+    window.addEventListener("keydown", this.shortcut);
+    this.timer = setInterval(
+      () => api.checkLatestVersion().catch(() => {}),
       15000
     );
   },
   beforeDestroy() {
-    clearInterval(this.versionTimer);
-    window.removeEventListener("resize", this.fitHeight);
+    clearInterval(this.timer);
+    window.removeEventListener("resize", this.fit);
+    window.removeEventListener("keydown", this.shortcut);
   },
   methods: {
     async initialize() {
       try {
-        await initializeAssistant();
-        await checkLatestVersion();
-      } catch (_) {
-        /* 页面显示可重试状态 */
+        await api.initializeAssistant();
+        await api.checkLatestVersion();
+      } catch (e) {
+        this.fail(e);
       }
     },
-    fitHeight() {
-      if (!this.compact && this.$el)
-        this.$el.style.height = `${Math.max(
-          420,
-          window.innerHeight - this.$el.getBoundingClientRect().top - 16
-        )}px`;
+    fit() {
+      if (!this.compact)
+        this.$el.style.height =
+          Math.max(
+            360,
+            window.innerHeight - this.$el.getBoundingClientRect().top - 16
+          ) + "px";
     },
-    async createNewChat() {
+    shortcut(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+        e.preventDefault();
+        this.searchOpen = true;
+      }
+    },
+    fail(e) {
+      this.error = e.response?.data?.message || e.message || "操作失败，请重试";
+    },
+    newChat() {
+      api.startNewConversation();
+      this.error = "";
+      if (window.innerWidth <= 768) this.sidebarOpen = false;
+      this.$nextTick(() => this.$refs.composer.focus());
+    },
+    async switchChat(id) {
+      this.error = "";
       try {
-        await createConversation();
-      } catch (error) {
-        this.showError(error);
+        await api.selectConversation(id);
+        if (window.innerWidth <= 768) this.sidebarOpen = false;
+      } catch (e) {
+        this.fail(e);
       }
     },
-    async switchConversation(id) {
+    async rename({ id, title, done }) {
       try {
-        await selectConversation(id);
-        if (window.innerWidth <= 768) this.sidebarVisible = false;
-      } catch (error) {
-        this.showError(error);
+        await api.updateConversation(id, { title });
+        done();
+      } catch (e) {
+        this.fail(e);
       }
     },
-    async deleteConversation(id) {
+    async update({ id, values }) {
       try {
-        await this.$confirm("确定删除这个会话及聊天记录吗？", "删除会话", {
-          type: "warning",
-        });
-        await deleteConversation(id);
-      } catch (error) {
-        if (error !== "cancel" && error !== "close") this.showError(error);
+        await api.updateConversation(id, values);
+      } catch (e) {
+        this.fail(e);
       }
     },
-    startEdit(conversation) {
-      this.editingId = conversation.id;
-      this.editingTitle = conversation.title;
+    async moreConversations() {
+      this.loadingList = true;
+      try {
+        await api.loadMoreConversations();
+      } catch (e) {
+        this.fail(e);
+      } finally {
+        this.loadingList = false;
+      }
     },
-    async saveTitle(id) {
-      if (this.editingId !== id) return;
-      const title = this.editingTitle.trim();
-      this.cancelEdit();
-      if (title) {
-        try {
-          await renameConversation(id, title);
-        } catch (error) {
-          this.showError(error);
+    async remove(ids) {
+      try {
+        await this.$confirm(
+          "将删除所选 " + ids.length + " 个对话及其全部聊天记录。",
+          "删除对话",
+          { type: "warning" }
+        );
+        const failed = await api.removeConversations(ids);
+        if (failed.length)
+          this.error = failed.length + " 个对话删除失败，其余已删除";
+      } catch (e) {
+        if (e !== "cancel" && e !== "close") this.fail(e);
+      }
+    },
+    async send() {
+      if (this.submitting || this.busy || !this.draft.trim()) return;
+      const id = this.state.currentId,
+        text = this.draft;
+      this.submitting = true;
+      this.error = "";
+      this.hit = null;
+      this.follow = true;
+      try {
+        if (
+          await api.submitQuestion(text, this.reference?.replyTo || null, id)
+        ) {
+          this.$set(this.drafts, id, "");
+          localStorage.removeItem("assistant_draft_" + id);
+          if (
+            this.state.currentId === id ||
+            !this.drafts[this.state.currentId]
+          ) {
+            this.$set(this.drafts, this.state.currentId, "");
+            localStorage.removeItem("assistant_draft_" + this.state.currentId);
+          }
+          this.reference = null;
         }
+      } catch (e) {
+        this.fail(e);
+      } finally {
+        this.submitting = false;
       }
     },
-    cancelEdit() {
-      this.editingId = null;
-      this.editingTitle = "";
+    preset(text) {
+      this.draft = text;
+      this.send();
     },
-    toggleSidebar() {
-      this.sidebarVisible = !this.sidebarVisible;
+    async stop() {
+      try {
+        await api.stopAnswer();
+      } catch (e) {
+        this.fail(e);
+      }
     },
-    sendMessage() {
-      const reference =
-        this.currentConversation && this.currentConversation.cardReference;
-      if (
-        sendQuestion(
-          this.inputMessage,
+    retry(m) {
+      api.sendQuestion(m.content, m.requestId);
+    },
+    async earlier() {
+      this.loadingHistory = true;
+      const scroll = this.$refs.scroller,
+        height = scroll.scrollHeight;
+      try {
+        await api.loadEarlier(this.state.currentId);
+        await this.$nextTick();
+        scroll.scrollTop += scroll.scrollHeight - height;
+      } catch (e) {
+        this.fail(e);
+      } finally {
+        this.loadingHistory = false;
+      }
+    },
+    async openHit(hit) {
+      try {
+        this.searchOpen = false;
+        await api.openSearchResult(hit);
+        this.hit = hit;
+        this.follow = false;
+        await this.$nextTick();
+        const node = [...this.$el.querySelectorAll("[data-request]")].find(
+          (el) =>
+            el.dataset.request === hit.requestId && el.dataset.role === hit.role
+        );
+        if (node) node.scrollIntoView({ block: "center" });
+        if (window.innerWidth <= 768) this.sidebarOpen = false;
+      } catch (e) {
+        this.fail(e);
+      }
+    },
+    markdown(value) {
+      return DOMPurify.sanitize(marked.parse(value || ""));
+    },
+    formatTime(value) {
+      return value
+        ? new Date(value).toLocaleString("zh-CN", {
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "";
+    },
+    async copy(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        this.$message.success("已复制");
+      } catch (_) {
+        this.error = "复制失败，请选择文字复制";
+      }
+    },
+    referenceCard(message, index) {
+      const e = message.evidence[index];
+      this.reference = {
+        label: analysisTitle(e.context) + " · " + analysisScope(e.context),
+        replyTo: { requestId: message.requestId, evidenceIndex: index },
+      };
+      this.$refs.composer.focus();
+    },
+    refreshCard(message, index) {
+      if (!this.busy)
+        api.sendQuestion(
+          "请按新版本重新解释这张卡片。",
           undefined,
-          this.currentConversationId,
-          reference && reference.replyTo
-        )
-      ) {
-        this.inputMessage = "";
-        this.cancelReference();
-        this.$nextTick(this.scrollToBottom);
-      }
+          this.state.currentId,
+          {
+            requestId: message.requestId,
+            evidenceIndex: index,
+            refreshLatest: true,
+          }
+        );
     },
-    retryMessage(message) {
-      sendQuestion(message.content, message.requestId);
-    },
-    quickStart(question) {
-      this.inputMessage = question;
-      this.sendMessage();
-    },
-    handleEnterKey(event) {
-      if (event.isComposing) return;
-      if (event.shiftKey) {
-        const input = event.target;
-        const start = input.selectionStart;
-        this.inputMessage =
-          this.inputMessage.slice(0, start) +
-          "\n" +
-          this.inputMessage.slice(input.selectionEnd);
-        this.$nextTick(() => {
-          input.selectionStart = input.selectionEnd = start + 1;
-        });
-      } else this.sendMessage();
-    },
-    formatMessage(content) {
-      return DOMPurify.sanitize(
-        marked.parse(content || "", {
-          breaks: true,
-          gfm: true,
-          headerIds: false,
-          mangle: false,
-        })
-      );
-    },
-    formatDate(value) {
-      return new Date(value).toLocaleString("zh-CN", {
-        month: "numeric",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    },
-    scrollToBottom() {
-      const element = this.$refs.messagesContainer;
-      if (element) element.scrollTop = element.scrollHeight;
-    },
-    handleImageError(event) {
-      event.target.style.visibility = "hidden";
-    },
-    showError(error) {
-      this.$message.error(
-        (error.response && error.response.data.message) ||
-          error.message ||
-          "操作失败，请重试"
-      );
-    },
-    navigateEvidence(action) {
+    navigate(action) {
       this.state.drawerOpen = false;
       this.$router
         .push({ path: action.path, query: action.query })
         .catch(() => {});
     },
-    referenceCard(message, index) {
-      const evidence = message.evidence[index];
-      this.$set(this.currentConversation, "cardReference", {
-        label: `${analysisTitle(evidence.context)} · ${analysisScope(
-          evidence.context
-        )}`,
-        replyTo: { requestId: message.requestId, evidenceIndex: index },
-      });
-      this.$nextTick(() => this.$refs.chatInput.focus());
+    bottom() {
+      const node = this.$refs.scroller;
+      if (node) node.scrollTop = node.scrollHeight;
     },
-    cancelReference() {
-      if (this.currentConversation)
-        this.$set(this.currentConversation, "cardReference", null);
-    },
-    refreshCard(message, index) {
-      const replyTo = {
-        requestId: message.requestId,
-        evidenceIndex: index,
-        refreshLatest: true,
-      };
-      if (
-        sendQuestion(
-          "请按新版本重新解释这张卡片。",
-          undefined,
-          this.currentConversationId,
-          replyTo
-        )
-      )
-        this.cancelReference();
+    onScroll() {
+      const el = this.$refs.scroller;
+      this.follow = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
     },
   },
 };
 </script>
-<style scoped>
+<style>
 @import "../../views/AiChatModern.css";
-.compact {
-  height: 100%;
-  min-height: 0;
-  border: 0;
-  border-radius: 0;
-}
-.compact .sidebar-conversations {
-  width: 200px;
-  flex-basis: 200px;
-}
-.analysis-context {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 9px 18px;
-  color: #9fc3e5;
-  background: rgba(44, 90, 160, 0.16);
-  border-bottom: 1px solid rgba(82, 162, 228, 0.2);
-  font-size: 12px;
-}
-.analysis-context span {
-  overflow-wrap: anywhere;
-}
-.analysis-context button,
-.analysis-retry,
-.analysis-error button {
-  background: transparent;
-  border: 1px solid #30669b;
-  color: #65d9ec;
-  border-radius: 5px;
-  padding: 5px 8px;
-  cursor: pointer;
-}
-.analysis-error {
-  padding: 10px 18px;
-  color: #ffbba6;
-  font-size: 13px;
-}
-.analysis-retry {
-  margin-top: 8px;
-}
-.message-body {
-  min-width: 0;
-}
-.message-content {
-  overflow-wrap: anywhere;
-}
-.message-content ::v-deep table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 12px 0;
-  font-size: 13px;
-}
-.message-content ::v-deep th,
-.message-content ::v-deep td {
-  padding: 8px 10px;
-  text-align: left;
-  border: 1px solid rgba(82, 162, 228, 0.25);
-}
-.message-content ::v-deep th {
-  color: #7edbef;
-  background: rgba(44, 90, 160, 0.2);
-}
-@media (max-width: 768px) {
-  .compact .sidebar-conversations {
-    width: 240px;
-    flex-basis: 240px;
-  }
-  .analysis-context {
-    padding: 8px 12px;
-  }
-  .compact .chat-header {
-    padding: 12px;
-  }
-  .message-content {
-    overflow-x: auto;
-  }
-}
 </style>

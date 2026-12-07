@@ -224,7 +224,7 @@
         >
           <div class="rc-head">
             <span class="rc-title">目标病种病例数（分子）</span>
-            <span class="rc-action">点击查看明细 ↗</span>
+            <span class="rc-action">点击查看明细</span>
           </div>
           <div class="rc-values">
             <span class="val-before">{{ summary.numerator.before }}</span>
@@ -252,7 +252,7 @@
         >
           <div class="rc-head">
             <span class="rc-title">筛选口径总病例数（分母）</span>
-            <span class="rc-action">点击查看明细 ↗</span>
+            <span class="rc-action">点击查看明细</span>
           </div>
           <div class="rc-values">
             <span class="val-before">{{ summary.denominator.before }}</span>
@@ -285,7 +285,7 @@
                   : "病例占比对照（辅助参考）"
               }}
             </span>
-            <span class="rc-action">查看全部变动 ↗</span>
+            <span class="rc-action">查看全部变动</span>
           </div>
           <div v-if="summary.share.calculable" class="rc-values">
             <span class="val-before">{{ summary.share.before.toFixed(2) }}%</span>

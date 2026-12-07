@@ -37,7 +37,7 @@ def message(data):
             raise AnalysisError('INVALID_ARGUMENT', '消息格式不正确', 400)
         conversation_id, request_id = data.get('conversationId'), data.get('requestId')
         owner = browser_owner(request.cookies.get(COOKIE))
-        result = service.answer(owner, conversation_id, request_id, data.get('content'), data.get('replyTo'), data.get('entryContext'))
+        result = service.answer(owner, conversation_id, request_id, data.get('content'), data.get('replyTo'), data.get('entryContext'), on_progress=lambda value: emit('response',value))
         emit('response', result)
     except AnalysisError as error:
         emit('response', {'type': 'error', 'errorType': error.kind, 'message': str(error),

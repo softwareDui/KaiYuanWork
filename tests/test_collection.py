@@ -53,6 +53,8 @@ class CollectionIntegration(unittest.TestCase):
         env = patch.dict(os.environ, DB_NAME=name)
         env.start()
         self.addCleanup(env.stop)
+        from medical_app.migrations import run_migrations
+        run_migrations()
         ensure_data_management_tables(['感冒','肺炎'])
         install()
         self.options = dict(realtime=True, daily=False, minutes=10, selected=['感冒'])

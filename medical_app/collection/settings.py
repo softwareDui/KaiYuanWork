@@ -4,41 +4,9 @@ from utils.db_config import get_db_connection
 
 def install():
     with get_db_connection() as conn, conn.cursor() as cur:
-        cur.execute("""CREATE TABLE IF NOT EXISTS crawl_settings (
-            id INT PRIMARY KEY, realtime BOOL NOT NULL DEFAULT 0,
-            daily BOOL NOT NULL DEFAULT 1, minutes INT NOT NULL DEFAULT 10,
-            heartbeat DATETIME NULL) ENGINE=InnoDB""")
         cur.execute("INSERT IGNORE INTO crawl_settings(id) VALUES (1)")
-        cur.execute("""CREATE TABLE IF NOT EXISTS crawl_schedule (
-            code VARCHAR(64) PRIMARY KEY, selected BOOL NOT NULL DEFAULT 0,
-            next_due DATETIME NULL, daily_pending BOOL NOT NULL DEFAULT 0,
-            resume_page INT NOT NULL DEFAULT 1, last_change DATETIME NULL,
-            generation BIGINT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
         cur.execute("""INSERT IGNORE INTO crawl_schedule(code)
                     SELECT code FROM data_sources""")
-        cur.execute("""CREATE TABLE IF NOT EXISTS crawl_runs (
-            id BIGINT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(64) NOT NULL,
-            mode VARCHAR(12) NOT NULL, state VARCHAR(16) NOT NULL,
-            started DATETIME NOT NULL, finished DATETIME NULL, page_no INT DEFAULT 0,
-            inserted INT DEFAULT 0, updated INT DEFAULT 0, unchanged INT DEFAULT 0,
-            failed INT DEFAULT 0, review_count INT DEFAULT 0, message VARCHAR(512),
-            KEY by_source(code,id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
-        cur.execute("""CREATE TABLE IF NOT EXISTS crawl_links (
-            source_key VARCHAR(80) PRIMARY KEY, review_needed BOOL DEFAULT 0
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
-        cur.execute("""CREATE TABLE IF NOT EXISTS crawl_memberships (
-            source_key VARCHAR(80), code VARCHAR(64), list_hash CHAR(64),
-            last_detail DATETIME, checked_at DATETIME, PRIMARY KEY(source_key,code)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
-        # 业务版本快照必须能够容纳完整的病例正文。
-        cur.execute("""SELECT TABLE_NAME,CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns
-            WHERE table_schema=DATABASE() AND table_name IN ('cases','cases_snapshot')
-              AND column_name='content'""")
-        widths = dict(cur.fetchall())
-        if widths.get('cases', 2000) < 2000:
-            cur.execute("ALTER TABLE cases MODIFY content VARCHAR(2000)")
-        if widths.get('cases_snapshot', 2000) < 2000:
-            cur.execute("ALTER TABLE cases_snapshot MODIFY content TEXT")
         from .repository import seed_history
         seed_history(cur)
         conn.commit()

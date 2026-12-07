@@ -100,8 +100,8 @@
 ## 会话与 Socket.IO
 
 - `GET/POST /assistant/conversations`：列出/创建当前浏览器的会话；创建时可带已渲染图表的 `context`。
-- `GET /assistant/conversations/{id}`：恢复上下文和最近100轮消息。
-- `PATCH /assistant/conversations/{id}`：修改标题。
+- `GET /assistant/conversations/{id}`：恢复上下文和最近40轮消息，旧记录通过消息分页接口加载。
+- `PATCH /assistant/conversations/{id}`：修改标题、置顶或收藏，不改变最近聊天时间。
 - `DELETE /assistant/conversations/{id}`：删除本会话与其聊天记录。
 
 先经 HTTP 初始化浏览器 Cookie，再连接 `http://127.0.0.1:5001/ws/chat`，沿用 Socket.IO 的 `message`、`response` 事件。
@@ -138,7 +138,7 @@ Pop-Location
 
 ### 本次验证记录
 
-- 33项单元与隔离 MySQL 集成测试全部通过，`pip check` 和前端构建通过。
+- 34项单元与隔离 MySQL 集成测试全部通过，`pip check` 和前端构建通过。
 - 实际 DeepSeek 工具调用完成连续筛选、男女比较和恢复全部；断线重连后恢复女性范围，另一个会话保持全部病例；同请求重放未新增重复消息。
 - 原库当前只有基线版本。多批次分子/分母归因以固定测试数据验证；浏览器用演练沙盒验证版本、批次与明细范围的深链接恢复，不向真实病例库制造测试变更。
 - 桌面与390px移动视口检查通过，侧栏及完整聊天页输入框可见，页面无横向溢出。浏览器存在既有的 unload 权限策略提示；构建保留既有资源体积提醒。
@@ -159,3 +159,20 @@ Pop-Location
 补充验证：`npm run test:assistant` 覆盖成功响应范围冻结、基线与沙盒跳转。后端增加旧卡片引用、新图表范围、归属检查、请求指纹、贡献合计和更新版本的测试。
 
 本轮实测：同一图表会话分别保留全库345条与60岁以上51条的卡片；追问全库旧卡片时，DeepSeek说明与新证据均回到感冒60条/分母345条。390px沙盒抽屉无页面横向溢出，贡献表在卡片内横向滚动。五项前端测试包含同会话排队与冻结请求范围；新版本切换采用受控工具测试验证，真实库仍只保留基线版本。
+
+
+## 当前会话工作区与 Flyway
+
+结构变更统一由 Flyway 13.13.0 管理。安装官方 Windows CLI，将 `FLYWAY_EXECUTABLE` 指向 flyway.cmd，或加入 PATH；本机工具在被 Git 忽略的 `.vscode/tools/`。命令 `python scripts/migrate_assistant.py` 从本机 `.env` 读取连接配置，通过环境变量传递密码，不写入仓库。禁止 clean，禁止自动接受未知结构。依据 `db/baseline.json` 核对已有表后，完整原库标记 V1 基线并执行 V2；空库执行 V1、V2。现有旧结构不匹配时停止，不能用基线掩盖差异。V1 不包含病例或聊天数据。已执行 SQL 不得修改，后续新增 V3 等版本。业务启动仅检查迁移版本，不执行 DDL；仍保留默认业务配置与首个快照的初始化。旧 migrate_v2.py 入口委托同一 Flyway 迁移。
+
+官方参考：[CLI](https://documentation.red-gate.com/flyway/reference/usage/command-line)、[基线](https://documentation.red-gate.com/flyway/reference/commands/baseline)。
+
+管理接口新增：`GET /assistant/conversations/search?q=...` 搜索标题和全部历史消息，返回定位编号与片段；`GET /assistant/conversations/{id}/messages?beforeId=...&limit=40` 向前分页，`aroundId` 定位搜索命中；`PATCH` 修改 title/pinned/favorite；`POST /assistant/conversations/batch-delete` 逐项报告结果；`POST /assistant/conversations/{id}/requests/{requestId}/cancel` 停止生成。
+
+新建对话先使用本机草稿，第一次发送才创建服务端记录；重复点击不产生空记录。草稿按会话保存到本机；置顶、收藏、标题、聊天内容由数据库持久化。侧栏按置顶与时间分组，搜索支持键盘选择；已删除会话不能被迟到回答重新写入。模型流式输出和工具执行仍由应用服务编排，停止状态跨进程保存在数据库，监测线程关闭上游流，保留已收到的文本。消息携带会话和请求编号，切换会话不改变回答归属。
+
+页面移除固定范围条；每张证据卡片保留自己的筛选与版本。深色样式使用统一变量，由会话侧栏、搜索弹层、消息工作区和输入组件复用。没有新增账号系统，浏览器身份边界保持现状。
+
+本次本地验证：34项后端测试通过，8项前端行为测试通过，生产构建通过（保留原有资源体积提醒）。真实 DeepSeek 完成病种排行；通过独立浏览器会话验证正文搜索定位、置顶、刷新草稿恢复，390px无页面横向溢出。真实上游流收到部分文字后取消，确认请求为cancelled且保留部分回答，测试会话已清理。原medicalinfo升级前有完整本机SQL备份，迁移前后病例及原聊天内容校验一致。
+
+大屏助手采用独立深色浮动窗口，标题栏可拖拽，支持最大化、还原和关闭；移动端限制窗口在可见区域内。回答区域恢复 Markdown 列表层级并收紧段落间距，统计对照优先使用表格；移除入口装饰箭头，快捷提问按钮按内容收窄，年龄分布使用高斯曲线图标。实际浏览器已验证拖动、最大化/还原、关闭及390px显示。

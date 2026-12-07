@@ -25,6 +25,8 @@ def create_app(*, initialize=True):
     install_events(app)
     app.extensions.update(prediction_engine=None)
     if initialize:
+        from .migrations import require_schema
+        require_schema()
         from .data.schema import ensure_data_management_tables
         from .reports.template_store import ensure_report_template_tables
         from .assistant.conversations import ensure_schema as ensure_assistant_schema

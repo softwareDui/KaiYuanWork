@@ -173,7 +173,7 @@
         :key="index"
         @click="$emit('navigate', action)"
       >
-        {{ action.label }} ↗
+        {{ action.label }}
       </button>
     </div>
     <button

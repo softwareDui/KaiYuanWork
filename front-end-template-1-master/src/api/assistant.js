@@ -14,6 +14,7 @@ export const assistantState = Vue.observable({
   opening: false,
   drawerContext: null,
   demoEvidence: null,
+  listHasMore: true,
 });
 let socket;
 let initialization;
@@ -41,6 +42,7 @@ function upsert(conversation) {
     const unconfirmed = (existing.messages || []).some(
       (item) =>
         item.role === "assistant" &&
+        item.type !== "partial" &&
         !item.time &&
         !(conversation.messages || []).some(
           (remote) =>
@@ -65,6 +67,11 @@ function upsert(conversation) {
     );
     Object.assign(existing, conversation, {
       messages: [
+        ...(conversation.hasMore
+          ? (existing.messages || []).filter(
+              (item) => item.turnId && item.turnId < conversation.oldestTurnId
+            )
+          : []),
         ...(conversation.messages || existing.messages || []),
         ...local,
       ],
@@ -74,7 +81,7 @@ function upsert(conversation) {
 }
 
 export async function refreshConversation(id = assistantState.currentId) {
-  if (!id || refreshing.has(id)) return;
+  if (!id || id.startsWith("draft-") || refreshing.has(id)) return;
   refreshing.add(id);
   try {
     upsert((await http.get(`/assistant/conversations/${id}`)).data);
@@ -109,7 +116,15 @@ function connect() {
       (item) => item.id === data.conversationId
     );
     if (!conversation) return;
+    if (data.type === "cancelled") {
+      refreshConversation(data.conversationId).catch(() => {});
+      return;
+    }
     if (data.type === "error") {
+      if (data.errorType === "REQUEST_CANCELLED") {
+        refreshConversation(data.conversationId).catch(() => {});
+        return;
+      }
       if (data.errorType === "CONVERSATION_BUSY") return;
       const question = conversation.messages.find(
         (item) => item.role === "user" && item.requestId === data.requestId
@@ -120,18 +135,21 @@ function connect() {
       const question = conversation.messages.find(
         (item) => item.role === "user" && item.requestId === data.requestId
       );
-      if (question) Vue.set(question, "status", "complete");
-      if (
-        !conversation.messages.some(
-          (item) =>
-            item.role === "assistant" && item.requestId === data.requestId
-        )
-      ) {
-        conversation.messages.push({ role: "assistant", ...data });
-      }
+      if (question)
+        Vue.set(
+          question,
+          "status",
+          data.type === "partial" ? "pending" : "complete"
+        );
+      const answer = conversation.messages.find(
+        (item) => item.role === "assistant" && item.requestId === data.requestId
+      );
+      if (answer) Object.assign(answer, data);
+      else conversation.messages.push({ role: "assistant", ...data });
       Vue.set(conversation, "context", data.context);
       Vue.set(conversation, "error", "");
-      refreshConversation(data.conversationId).catch(() => {});
+      if (data.type !== "partial")
+        refreshConversation(data.conversationId).catch(() => {});
     }
     drainChartQueue();
   });
@@ -153,6 +171,7 @@ export async function initializeAssistant() {
     assistantState.conversations = (
       await http.get("/assistant/conversations")
     ).data.map((item) => ({ ...item, messages: [] }));
+    assistantState.listHasMore = assistantState.conversations.length === 50;
     if (
       !assistantState.conversations.length &&
       !localStorage.getItem("assistant_legacy_imported")
@@ -183,12 +202,20 @@ export async function initializeAssistant() {
       localStorage.setItem("assistant_legacy_imported", "1");
     }
     const saved = localStorage.getItem("assistant_current_id");
+    if (saved?.startsWith("draft-"))
+      assistantState.conversations.unshift({
+        id: saved,
+        title: "新对话",
+        context: {},
+        messages: [],
+        updatedAt: new Date().toISOString(),
+      });
     assistantState.currentId = assistantState.conversations.some(
       (item) => item.id === saved
     )
       ? saved
       : (assistantState.conversations[0] || {}).id;
-    if (!assistantState.currentId) await createConversation();
+    if (!assistantState.currentId) startNewConversation();
     else await refreshConversation();
     assistantState.ready = true;
     connect();
@@ -233,7 +260,7 @@ export async function deleteConversation(id) {
   if (assistantState.currentId === id) {
     if (assistantState.conversations.length)
       await selectConversation(assistantState.conversations[0].id);
-    else await createConversation();
+    else startNewConversation();
   }
 }
 
@@ -305,8 +332,13 @@ async function openChartAnalysis(context, question) {
       assistantState.conversations.find(
         (item) => item.id === assistantState.currentId && !item.messages.length
       );
-    if (!conversation) {
+    if (!conversation || conversation.id.startsWith("draft-")) {
+      const draftId = conversation?.id;
       conversation = await createConversation(context);
+      if (draftId)
+        assistantState.conversations = assistantState.conversations.filter(
+          (c) => c.id !== draftId
+        );
     } else await selectConversation(conversation.id);
     chartConversationId = conversation.id;
     chartQueue.push({
@@ -330,4 +362,146 @@ export function openDemoAnalysis(evidence) {
 export async function checkLatestVersion() {
   const data = (await http.get("/assistant/versions")).data;
   assistantState.latestVersionId = data.latestVersionId;
+}
+
+export function startNewConversation() {
+  let draft = assistantState.conversations.find((item) =>
+    item.id.startsWith("draft-")
+  );
+  if (!draft) {
+    draft = {
+      id: "draft-" + uuid(),
+      title: "新对话",
+      context: {},
+      messages: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    assistantState.conversations.unshift(draft);
+  }
+  assistantState.currentId = draft.id;
+  localStorage.setItem("assistant_current_id", draft.id);
+  return draft;
+}
+const creating = new Map();
+export async function submitQuestion(
+  content,
+  replyTo = null,
+  id = assistantState.currentId
+) {
+  if (!content.trim() || !assistantState.connected) return false;
+  if (id.startsWith("draft-")) {
+    if (!creating.has(id))
+      creating.set(
+        id,
+        http
+          .post("/assistant/conversations", { context: {} })
+          .then((response) => {
+            const saved = response.data;
+            upsert(saved);
+            assistantState.conversations = assistantState.conversations.filter(
+              (item) => item.id !== id
+            );
+            if (assistantState.currentId === id) {
+              assistantState.currentId = saved.id;
+              localStorage.setItem("assistant_current_id", saved.id);
+            }
+            localStorage.removeItem("assistant_draft_" + id);
+            return saved.id;
+          })
+          .finally(() => creating.delete(id))
+      );
+    id = await creating.get(id);
+  }
+  return sendQuestion(content, undefined, id, replyTo);
+}
+export async function updateConversation(id, values) {
+  const item = (await http.patch("/assistant/conversations/" + id, values))
+    .data;
+  upsert(item);
+}
+export async function searchConversations(query) {
+  return (
+    await http.get("/assistant/conversations/search", { params: { q: query } })
+  ).data;
+}
+export async function loadMoreConversations() {
+  const offset = assistantState.conversations.filter(
+    (c) => !c.id.startsWith("draft-")
+  ).length;
+  const rows = (
+    await http.get("/assistant/conversations", { params: { offset } })
+  ).data;
+  rows.forEach(upsert);
+  assistantState.listHasMore = rows.length === 50;
+}
+export async function loadEarlier(id) {
+  const current = assistantState.conversations.find((c) => c.id === id);
+  if (!current?.oldestTurnId) return;
+  const data = (
+    await http.get("/assistant/conversations/" + id + "/messages", {
+      params: { beforeId: current.oldestTurnId },
+    })
+  ).data;
+  Object.assign(current, {
+    messages: [...data.messages, ...current.messages],
+    oldestTurnId: data.oldestTurnId || current.oldestTurnId,
+    hasMore: data.hasMore,
+  });
+}
+export async function openSearchResult(hit) {
+  await selectConversation(hit.conversationId);
+  if (hit.turnId) {
+    upsert(
+      (
+        await http.get(
+          "/assistant/conversations/" + hit.conversationId + "/messages",
+          { params: { aroundId: hit.turnId } }
+        )
+      ).data
+    );
+  }
+  return hit;
+}
+export async function stopAnswer(id = assistantState.currentId) {
+  const current = assistantState.conversations.find((c) => c.id === id);
+  const question = current?.messages.find(
+    (m) => m.role === "user" && ["pending", "sending"].includes(m.status)
+  );
+  if (question) {
+    const data = (
+      await http.post(
+        "/assistant/conversations/" +
+          id +
+          "/requests/" +
+          question.requestId +
+          "/cancel",
+        { question: question.content }
+      )
+    ).data;
+    current.messages = current.messages.filter(
+      (m) => m.requestId !== question.requestId
+    );
+    upsert(data);
+  }
+}
+export async function removeConversations(ids) {
+  const persisted = ids.filter((id) => !id.startsWith("draft-"));
+  const results = persisted.length
+    ? (
+        await http.post("/assistant/conversations/batch-delete", {
+          ids: persisted,
+        })
+      ).data
+    : [];
+  const removed = new Set([
+    ...ids.filter((id) => id.startsWith("draft-")),
+    ...results.filter((r) => r.success).map((r) => r.id),
+  ]);
+  assistantState.conversations = assistantState.conversations.filter(
+    (c) => !removed.has(c.id)
+  );
+  removed.forEach((id) => localStorage.removeItem("assistant_draft_" + id));
+  if (removed.has(assistantState.currentId)) startNewConversation();
+  return results.filter((r) => !r.success);
 }

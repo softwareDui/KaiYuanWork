@@ -65,23 +65,6 @@ def ensure_report_template_tables():
         conn = get_db_connection()
         cursor = conn.cursor()
 
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS report_templates (
-              id VARCHAR(64) NOT NULL,
-              name VARCHAR(255) NOT NULL,
-              type VARCHAR(50) NOT NULL,
-              scene VARCHAR(255) DEFAULT NULL,
-              status VARCHAR(20) NOT NULL DEFAULT 'draft',
-              version VARCHAR(20) NOT NULL DEFAULT '1.0',
-              blocks_json JSON NOT NULL,
-              versions_json JSON NULL,
-              created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-              updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-              PRIMARY KEY (id)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-            """
-        )
 
         # 如果表为空，插入默认模板
         cursor.execute("SELECT COUNT(*) FROM report_templates")

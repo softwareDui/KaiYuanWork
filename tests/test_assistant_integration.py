@@ -30,6 +30,8 @@ class AssistantIntegration(unittest.TestCase):
         environment = patch.dict(os.environ, DB_NAME=self.database)
         environment.start()
         self.addCleanup(environment.stop)
+        from medical_app.migrations import run_migrations
+        run_migrations()
         ensure_data_management_tables(['感冒'])
         install()
         ensure_schema()
@@ -128,3 +130,40 @@ class AssistantIntegration(unittest.TestCase):
         data = self.client.post('/assistant/contexts',json=entry)
         self.assertEqual(data.status_code,200)
         self.assertEqual(data.json['data']['filters'],entry['filters'])
+
+    def test_management_search_pagination_cancel_and_batch_ownership(self):
+        import json
+        self.client.get('/assistant/conversations')
+        owner=browser_owner(self.client.get_cookie('medical_assistant_browser').value)
+        cid=self.repository.create(owner)['id']; foreign=self.repository.create(browser_owner('z'*40))['id']
+        old=self.repository.get(owner,cid)['updatedAt']
+        result=self.client.patch('/assistant/conversations/'+cid,json={'pinned':True,'favorite':True,'title':'统计核对'})
+        self.assertEqual(result.status_code,200)
+        self.assertTrue(result.json['data']['pinned']);self.assertTrue(result.json['data']['favorite'])
+        self.assertEqual(result.json['data']['updatedAt'],old)
+        self.assertEqual(self.client.patch('/assistant/conversations/'+foreign,json={'pinned':True}).status_code,404)
+        self.assertEqual(self.client.patch('/assistant/conversations/'+cid,json={'pinned':'yes'}).status_code,422)
+        with get_db_connection() as conn,conn.cursor() as cur:
+            for i in range(65):
+                cur.execute("INSERT INTO assistant_turns(conversation_id,request_id,fingerprint,question,status,response) VALUES(%s,%s,%s,%s,'complete',%s)",(cid,str(i),'a'*64,'问题'+str(i),json.dumps({'type':'response','content':'完整历史唯一关键词' if i==4 else '回答'+str(i)},ensure_ascii=False)))
+            conn.commit()
+        hits=self.client.get('/assistant/conversations/search?q=完整历史唯一关键词').json['data']
+        self.assertEqual(len(hits),1);self.assertEqual(hits[0]['role'],'assistant')
+        page=self.client.get('/assistant/conversations/'+cid+'/messages?limit=10').json['data']
+        self.assertTrue(page['hasMore']);self.assertEqual(len(page['messages']),20)
+        around=self.client.get('/assistant/conversations/'+cid+'/messages?aroundId='+str(hits[0]['turnId'])).json['data']
+        self.assertTrue(any(m['content']=='完整历史唯一关键词' for m in around['messages']))
+        self.repository.cancel(owner,cid,'early','提前停止')
+        self.assertEqual(self.repository.begin(owner,cid,'early','提前停止')[1]['type'],'cancelled')
+        self.repository.begin(owner,cid,'stopped','停止问题')
+        self.repository.progress(owner,cid,'stopped',{'type':'partial','content':'保留部分回答'})
+        self.client.post('/assistant/conversations/'+cid+'/requests/stopped/cancel')
+        self.assertFalse(self.repository.active(owner,cid,'stopped'))
+        self.repository.progress(owner,cid,'stopped',{'content':'不应覆盖'})
+        restored=self.repository.get(owner,cid)
+        self.assertEqual(restored['messages'][-1]['content'],'保留部分回答')
+        self.assertEqual(restored['messages'][-1]['status'],'cancelled')
+        with self.assertRaises(AnalysisError):self.repository.complete(owner,cid,'stopped',{}, {'content':'迟到回答'})
+        result=self.client.post('/assistant/conversations/batch-delete',json={'ids':[cid,foreign]}).json['data']
+        self.assertEqual([r['success'] for r in result],[True,False])
+        with self.assertRaises(AnalysisError):self.repository.progress(owner,cid,'stopped',{'content':'复活'})

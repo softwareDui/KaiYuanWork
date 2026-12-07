@@ -315,6 +315,8 @@ class TrackingMySQLIntegrationTests(unittest.TestCase):
         env = patch.dict(os.environ, DB_NAME=name)
         env.start()
         self.addCleanup(env.stop)
+        from medical_app.migrations import run_migrations
+        run_migrations()
         ensure_data_management_tables(["感冒", "肺炎"])
         install()
 

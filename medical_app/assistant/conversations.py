@@ -6,6 +6,8 @@ from uuid import uuid4
 from utils.db_config import get_db_connection
 from .contracts import AnalysisError
 
+from .management import ConversationManagement
+
 COOKIE = 'medical_assistant_browser'
 
 
@@ -24,41 +26,20 @@ def browser_owner(token):
 
 
 def ensure_schema():
-    with get_db_connection() as conn, conn.cursor() as cur:
-        cur.execute('''CREATE TABLE IF NOT EXISTS assistant_conversations (
-            id CHAR(36) PRIMARY KEY, owner CHAR(64) NOT NULL, title VARCHAR(100) NOT NULL,
-            analysis_context JSON NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            KEY idx_assistant_owner(owner,updated_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4''')
-        cur.execute('''CREATE TABLE IF NOT EXISTS assistant_turns (
-            id BIGINT AUTO_INCREMENT PRIMARY KEY, conversation_id CHAR(36) NOT NULL,
-            request_id VARCHAR(64) NOT NULL, fingerprint CHAR(64) NOT NULL,
-            question TEXT NOT NULL, status VARCHAR(16) NOT NULL DEFAULT 'pending',
-            response JSON NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            UNIQUE KEY uk_assistant_request(conversation_id,request_id),
-            KEY idx_assistant_turns(conversation_id,id),
-            FOREIGN KEY(conversation_id) REFERENCES assistant_conversations(id) ON DELETE CASCADE
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4''')
-        cur.execute("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='assistant_turns' AND column_name='reply_to'")
-        if not cur.fetchone()[0]:
-            cur.execute('ALTER TABLE assistant_turns ADD COLUMN reply_to JSON NULL')
-        cur.execute("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='assistant_turns' AND column_name='entry_context'")
-        if not cur.fetchone()[0]:
-            cur.execute('ALTER TABLE assistant_turns ADD COLUMN entry_context JSON NULL')
-        conn.commit()
+    from medical_app.migrations import require_schema
+    require_schema()
 
 
-class ConversationRepository:
+class ConversationRepository(ConversationManagement):
     @staticmethod
     def _find(cur, owner, conversation_id, lock=False):
-        cur.execute('SELECT id,title,analysis_context,created_at,updated_at FROM assistant_conversations '
+        cur.execute('SELECT id,title,analysis_context,created_at,updated_at,pinned,favorite,pinned_at FROM assistant_conversations '
                     'WHERE owner=%s AND id=%s' + (' FOR UPDATE' if lock else ''), (owner, conversation_id))
         row = cur.fetchone()
         if not row:
             raise AnalysisError('CONVERSATION_NOT_FOUND', '会话不存在', 404)
         return {'id': row[0], 'title': row[1], 'context': decode(row[2], {}),
-                'createdAt': str(row[3]), 'updatedAt': str(row[4])}
+                'createdAt': str(row[3]), 'updatedAt': str(row[4]), 'pinned':bool(row[5]), 'favorite':bool(row[6]), 'pinnedAt':str(row[7]) if row[7] else None}
 
     def create(self, owner, context=None):
         conversation_id = str(uuid4())
@@ -91,34 +72,38 @@ class ConversationRepository:
                     question = None
             conn.commit()
 
-    def list(self, owner):
+    def list(self, owner, offset=0, favorite=False):
         with get_db_connection() as conn, conn.cursor() as cur:
-            cur.execute('SELECT id,title,analysis_context,created_at,updated_at FROM assistant_conversations '
-                        'WHERE owner=%s ORDER BY updated_at DESC,id LIMIT 100', (owner,))
+            cur.execute('SELECT id,title,analysis_context,created_at,updated_at,pinned,favorite,pinned_at FROM assistant_conversations '
+                        'WHERE owner=%s '+('AND favorite=1 ' if favorite else '')+'ORDER BY pinned DESC,pinned_at DESC,updated_at DESC,id LIMIT 50 OFFSET %s', (owner, offset))
             return [{'id': r[0], 'title': r[1], 'context': decode(r[2], {}),
-                     'createdAt': str(r[3]), 'updatedAt': str(r[4])} for r in cur.fetchall()]
+                     'createdAt': str(r[3]), 'updatedAt': str(r[4]), 'pinned':bool(r[5]),'favorite':bool(r[6]),'pinnedAt':str(r[7]) if r[7] else None} for r in cur.fetchall()]
 
-    def get(self, owner, conversation_id):
+    def get(self, owner, conversation_id, before=None, limit=40, around=None):
         with get_db_connection() as conn, conn.cursor() as cur:
             result = self._find(cur, owner, conversation_id)
-            cur.execute("SELECT request_id,question,IF(status='pending' AND updated_at<NOW()-INTERVAL 5 MINUTE,'failed',status),response,created_at,reply_to,entry_context FROM "
-                        '(SELECT * FROM assistant_turns WHERE conversation_id=%s ORDER BY id DESC LIMIT 100) recent ORDER BY id',
-                        (conversation_id,))
+            condition = ' AND id<%s' if before is not None else ''
+            values = [conversation_id] + ([before] if before is not None else [])
+            if around is not None:
+                condition = ' AND id<=%s'; values=[conversation_id,around+limit//2]
+            cur.execute("SELECT id,request_id,question,IF(status='pending' AND updated_at<NOW()-INTERVAL 5 MINUTE,'failed',status),response,created_at,reply_to,entry_context FROM "
+                        '(SELECT * FROM assistant_turns WHERE conversation_id=%s'+condition+' ORDER BY id DESC LIMIT %s) recent ORDER BY id',
+                        (*values,limit))
             messages = []
-            for request_id, question, status, response, created, reply_to, entry_context in cur.fetchall():
-                messages.append({'role': 'user', 'content': question, 'requestId': request_id, 'time': str(created), 'status': status, 'replyTo': decode(reply_to, None), 'entryContext': decode(entry_context, None)})
+            for turn_id, request_id, question, status, response, created, reply_to, entry_context in cur.fetchall():
+                messages.append({'role': 'user', 'content': question, 'requestId': request_id, 'time': str(created), 'status': status, 'turnId':turn_id, 'replyTo': decode(reply_to, None), 'entryContext': decode(entry_context, None)})
                 if response:
-                    messages.append({'role': 'assistant', **decode(response, {}), 'requestId': request_id, 'time': str(created)})
+                    messages.append({'role': 'assistant', **decode(response, {}), 'turnId':turn_id, 'status':status, 'requestId': request_id, 'time': str(created)})
             result['messages'] = messages
+            result['oldestTurnId'] = messages[0]['turnId'] if messages else None
+            if messages:
+                cur.execute('SELECT COUNT(*) FROM assistant_turns WHERE conversation_id=%s AND id<%s',(conversation_id,messages[0]['turnId']))
+                result['hasMore'] = cur.fetchone()[0]>0
+            else: result['hasMore']=False
             return result
 
     def rename(self, owner, conversation_id, title):
-        if not isinstance(title, str) or not title.strip() or len(title) > 100:
-            raise AnalysisError('INVALID_ARGUMENT', '标题必须为1—100个字符')
-        with get_db_connection() as conn, conn.cursor() as cur:
-            self._find(cur, owner, conversation_id, lock=True)
-            cur.execute('UPDATE assistant_conversations SET title=%s,updated_at=NOW() WHERE id=%s', (title.strip(), conversation_id))
-            conn.commit()
+        self.update(owner,conversation_id,{'title':title})
 
     def delete(self, owner, conversation_id):
         with get_db_connection() as conn, conn.cursor() as cur:
@@ -160,10 +145,12 @@ class ConversationRepository:
                         (conversation_id, request_id))
             previous = cur.fetchone()
             if previous:
+                if previous[1]=='cancelled' and previous[0]=='cancelled-before-start':
+                    return conversation, {'type':'cancelled','conversationId':conversation_id,'requestId':request_id}
                 if previous[0] != fingerprint:
                     raise AnalysisError('REQUEST_CONFLICT', '同一个请求编号不能用于不同问题', 409)
-                if previous[1] == 'complete':
-                    return conversation, decode(previous[2], {})
+                if previous[1] in ('complete','cancelled'):
+                    return conversation, decode(previous[2], {'type':'cancelled','conversationId':conversation_id,'requestId':request_id})
             cur.execute("SELECT COUNT(*) FROM assistant_turns WHERE conversation_id=%s AND status='pending' AND updated_at>NOW()-INTERVAL 5 MINUTE", (conversation_id,))
             if cur.fetchone()[0]:
                 raise AnalysisError('CONVERSATION_BUSY', '该会话正在分析，请稍候', 409)

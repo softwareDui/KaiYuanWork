@@ -252,7 +252,7 @@
                   <span>医生</span><span>{{ item.docName || '—' }}</span>
                   <span>原文</span>
                   <span>
-                    <a v-if="item.detailUrl" :href="item.detailUrl" target="_blank" rel="noopener">查看原始问诊 ↗</a>
+                    <a v-if="item.detailUrl" :href="item.detailUrl" target="_blank" rel="noopener">查看原始问诊</a>
                     <template v-else>—</template>
                   </span>
                 </div>
