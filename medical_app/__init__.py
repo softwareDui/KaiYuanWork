@@ -12,6 +12,9 @@ def create_app(*, initialize=True):
     for module in (tcm_dashboard, api, prediction, reports, assistant):
         app.register_blueprint(module.bp)
     install_events(app)
+    from .assistant.routes import bp as chat_bp, install_chat
+    app.register_blueprint(chat_bp)
+    install_chat(app)
 
     @app.errorhandler(HTTPException)
     def invalid(exc):

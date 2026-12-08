@@ -1,4 +1,4 @@
-"""Provision a local course-only MySQL login once; never overwrite credentials."""
+"""一次性创建只访问课程库的本机账号，不覆盖已有配置。"""
 
 from getpass import getpass
 import os
@@ -31,7 +31,7 @@ with (
     q.execute("SELECT @@partial_revokes")
     schema = "medical_tcm_course" if q.fetchone()[0] else r"medical\_tcm\_course"
     q.execute(
-        f"GRANT SELECT, INSERT, UPDATE, CREATE, REFERENCES ON `{schema}`.* TO %s@'localhost'", (user,)
+        f"GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, REFERENCES ON `{schema}`.* TO %s@'localhost'", (user,)
     )
     with config.open("x", encoding="utf-8") as f:
         f.write(
