@@ -8,6 +8,11 @@ from .. import tcm_query as query
 
 bp = Blueprint("reports", __name__)
 
+# 按模板组合的报告（/reports/template/generate、/reports/template/export），见 composer.py
+from .composer import register as _register_template_routes  # noqa: E402
+
+_register_template_routes(bp)
+
 
 def describe(filters):
     names = dict(query.DIMENSIONS, keyword="文本含", missingField="未记录")
