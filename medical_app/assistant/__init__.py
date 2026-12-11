@@ -1,4 +1,4 @@
-"""Local statistical evidence, with optional aggregate-only model commentary."""
+"""本地统计证据与可选的汇总在线解读。"""
 
 import json
 import os
@@ -43,7 +43,7 @@ def analyze():
 
 @bp.post("/assistant/explain")
 def explain():
-    # Only numeric counts and fixed labels can leave this process.
+    # 此接口仅向在线模型发送数量与固定字段标签。
     data = body()
     q.integer(data.get("versionId"))
     _, selected = q.selected(data)

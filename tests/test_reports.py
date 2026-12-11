@@ -144,7 +144,7 @@ class TemplateIntegration(unittest.TestCase):
         return res.json["data"]
 
     def test_template_report_matches_baseline(self):
-        ds.collect("manual", str(uuid4()))  # 版本 2，累计 2000 条
+        ds.collect("manual", str(uuid4()), count=1000)  # 固定批次，确保报告的基准统计可复现
         blocks = [
             {"id": "k", "type": "kpi", "fields": ["age", "syndrome", "formula", "western"]},
             {"id": "s", "type": "ranking", "dimension": "sex"},

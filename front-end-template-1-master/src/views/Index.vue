@@ -161,6 +161,7 @@
         <footer>同案共现不代表疗效或用药建议<details><summary>年龄差异怎么算？</summary>年龄差异比较热图中各组与其余已知年龄医案的主诉提及率，双方各至少30条且该组提及至少10条，取最大正差（超过1个百分点）</details></footer>
       </div>
     </dv-border-box-10>
+    <ChartSelectionAssistant :loading="loading || !data" :get-targets="assistantTargets" @analyze="analyzeChart" />
     <el-dialog :visible.sync="showList" title="当前医案明细" custom-class="course-dialog" append-to-body>
       <CaseList v-if="showList" :scope="selection"/>
     </el-dialog>
@@ -169,6 +170,9 @@
 
 <script>
 import CaseList from "../components/CaseList.vue";
+import ChartSelectionAssistant from "../components/assistant/ChartSelectionAssistant.vue";
+import {startChartAnalysis} from "../api/assistant";
+import {freezeDashboardScope, dashboardCharts} from "../utils/tcmAssistantScope.mjs";
 import http from "@/api/axios";
 import { observeCases } from "@/api/caseUpdates";
 import Header from "@/components/Header.vue";
@@ -182,7 +186,7 @@ const level = (value, limits) => value === 0 ? "zero" :
   heatLevels[1 + limits.filter(limit => value >= limit).length];
 
 export default {
-  components: { CaseList, Header, BoardChart, BoardPanel, BoardRanks },
+  components: { ChartSelectionAssistant, CaseList, Header, BoardChart, BoardPanel, BoardRanks },
   data() {
     return {
       showList:false, selection:null, paging:false, pageError:false, ages, diagnoses, diagnosisColors, heatLevels, sexes: [["", "全部"], ["女", "女性"], ["男", "男性"]],
@@ -272,6 +276,18 @@ export default {
     document.removeEventListener("fullscreenchange", this.syncFullscreen);
   },
   methods: {
+    assistantTargets() {
+      return dashboardCharts.map(({selector,chartId,label})=>({element:this.$el.querySelector(selector),topic:chartId,label}));
+    },
+    async analyzeChart(chartId) {
+      if (this.loading || !this.data || !this.assistantScope) return;
+      const chart=dashboardCharts.find(item=>item.chartId===chartId);
+      if (!chart) return;
+      const context=JSON.parse(JSON.stringify({...this.assistantScope,chartId,dimension:chart.dimension}));
+      if (this.fullscreen) await document.exitFullscreen();
+      try { await startChartAnalysis(context,"请分析当前“"+chart.label+"”图表，说明其数值、单位、分母和证据限制。"); }
+      catch(error) { this.$message.error(this.errorMessage(error,"助手暂不可用，请重试")); }
+    },
     percent, flowChoice,
     format(value) { return value.toLocaleString("zh-CN"); },
     ranks(rows) { return rows.map(([label, count]) => ({ key: label, label, count, display: this.format(count) + " 条" })); },
@@ -340,6 +356,7 @@ export default {
         const { data } = await http.get("/tcm/dashboard", { params, timeout: 45000 });
         if (sequence !== this.sequence) return;
         this.recordParams = params;
+        this.assistantScope=freezeDashboardScope(data,params);
         if (this.$refs.records) this.$refs.records.scrollTop = 0;
         this.data = data;
         this.progress = data.progress;

@@ -10,6 +10,8 @@ from pymysql.cursors import DictCursor
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env.tcm")
+COURSE_TABLES = {"tcm_state", "tcm_batches", "tcm_records", "tcm_settings"}
+ASSISTANT_TABLES = {"assistant_conversations", "assistant_turns", "flyway_schema_history"}
 
 
 def database():
@@ -39,7 +41,7 @@ def install():
         c.select_db(name)
         q.execute("SHOW TABLES")
         tables = {next(iter(t.values())) for t in q}
-        if tables - {"tcm_state", "tcm_batches", "tcm_records", "tcm_settings"}:
+        if tables - (COURSE_TABLES | ASSISTANT_TABLES):
             raise RuntimeError("请使用独立的空课程库")
         q.execute("""CREATE TABLE IF NOT EXISTS tcm_state (
             id INT PRIMARY KEY, digest CHAR(64), pool_line INT NOT NULL DEFAULT 0,

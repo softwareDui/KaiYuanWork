@@ -8,14 +8,18 @@
         <router-view></router-view>
       </transition>
     </div>
+    <AssistantWindow />
   </div>
 </template>
 
 <script>
 import StarryBackground from "@/components/StarryBackground.vue";
 import Header from "@/components/Header.vue";
+import AssistantWindow from "@/components/assistant/AssistantDrawer.vue";
+import "@/views/AiChatModern.css";
 export default {
   components: {
+    AssistantWindow,
     StarryBackground,
     Header,
   },
