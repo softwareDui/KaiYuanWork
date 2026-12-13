@@ -2,11 +2,7 @@
   <section class="tm-card tm-versions-card" aria-label="入库版本与批次时间轴">
     <div class="ver-head">
       <div>
-        <span class="eyebrow-tag">VERSION TIMELINE</span>
         <h3 class="panel-title">采集批次与版本管理</h3>
-        <p class="panel-sub">
-          每次采集生成不可变版本，支持一键切换历史版本快照、单独检视该批次新增医案或进入变化追踪对比
-        </p>
       </div>
       <div class="ver-head-actions">
         <button
@@ -17,8 +13,8 @@
         >
           回到最新版本
         </button>
-        <router-link to="/change-trace" class="tm-btn tm-btn-ghost tm-btn-sm">
-          前往变化追踪 ↗
+        <router-link :to="{ name: 'GroupCompare', query: { mode: 'batches' } }" class="tm-btn tm-btn-ghost tm-btn-sm">
+          对比采集批次 ↗
         </router-link>
       </div>
     </div>
@@ -27,7 +23,6 @@
     <div v-if="versions.length" class="ver-chart-wrap">
       <div class="ver-chart-title">
         <span>批次入库趋势（共 {{ versions.length }} 个版本）</span>
-        <small>柱状：单批新增条数 · 折线：累计医案总量</small>
       </div>
       <div ref="chart" class="ver-chart-canvas" aria-label="批次入库增长趋势图"></div>
     </div>
@@ -97,7 +92,7 @@
             <span>
               累计总量 <b>{{ formatNum(v.total) }}</b> 条
             </span>
-            <span>数据来源：{{ v.sourceCode || "tcm_struct_general_v2" }}</span>
+            <span>数据来源：中医医案数据集</span>
           </div>
         </div>
       </article>

@@ -7,13 +7,14 @@
 
 ## 首次准备
 
-Windows 需要 Python 3.12、Node.js、npm 和运行中的 MySQL 8。已在 Python 3.12、Node.js 24 和 MySQL 8.0 上联调。代码仓库不含医案，先将完整数据包放在 `data/tcm_struct_general_v2/`。本地交接压缩包包含该目录。
+Windows 需要 Python 3.12、Node.js、npm 和运行中的 MySQL 8。助手迁移还需 Java 17 或 21 和 Flyway CLI。请拉取 `zhonyao_data_rework` 分支。仓库附带预测页使用的 BGE 七证模型和分词器。医案由组员在本机从公开来源生成，请先阅读[数据集说明](数据集说明.md)。
 
 在项目根目录用 PowerShell 执行。校验应输出五个文件的行数和 SHA-256。
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-prediction.txt
+.\.venv\Scripts\python.exe scripts/setup_data.py
 .\.venv\Scripts\python.exe -m medical_app.tcm_dataset
 cd front-end-template-1-master
 npm.cmd ci
@@ -27,6 +28,21 @@ cd ..
 ```
 
 脚本创建 `medical_tcm_course`、只对该库有权限的本机账号，并将随机密码写进 `.env.tcm`。已有该文件时脚本退出。手动配置时复制 `.env.example` 为 `.env.tcm`，填写课程账号。库名须以 `medical_tcm_` 开头。新库须为空，启动会自动建表。不要分发本机配置或导入其他数据库的 SQL。
+
+### 初始化助手
+
+将 Flyway 加入 PATH 后运行下方最后一行。没有安装 Flyway 的 Windows 用户可以在项目根目录执行整段命令，工具只解压到虚拟环境目录。
+
+```powershell
+$zip = "$PWD\.venv\flyway.zip"
+curl.exe -fL https://repo.maven.apache.org/maven2/org/flywaydb/flyway-commandline/10.20.1/flyway-commandline-10.20.1.zip -o $zip
+if ((Get-FileHash $zip).Hash -ne 'E8EC85C1C949B91ABBCC612713B2B82CD38A6DC320A0AB97922D1D867F054AB7') { throw 'Flyway checksum mismatch' }
+tar.exe -xf $zip -C .venv
+$env:FLYWAY_EXECUTABLE = "$PWD\.venv\flyway-10.20.1\flyway.cmd"
+.\.venv\Scripts\python.exe scripts/migrate_assistant.py
+```
+
+在本机 `.env.tcm` 中单独添加一行 `DEEPSEEK_API_KEY=自己的密钥` 并重启后端，才能使用在线大模型。请勿提交账号、密钥或医案。
 
 ## 日常启动
 
@@ -60,7 +76,9 @@ npm.cmd run serve -- --host 127.0.0.1 --port 8080
 - 数据包缺失或校验失败时，重新复制完整目录，保持 JSONL 文件原始字节和换行。不要修改游标。
 - 数据库登录失败时检查 `.env.tcm`、MySQL 服务和端口。应用不读取旧库名 `DB_NAME`。
 - 「自动采集服务离线」时检查第三个终端。手动采集独立可用。
-- 预测首次使用需要本机训练，重启后重新准备。只有在线解读需要 `DEEPSEEK_API_KEY`，其余功能离线运行。
+- 如果无法连接 Hugging Face，可从[源文件](https://huggingface.co/datasets/SylvanL/Traditional-Chinese-Medicine-Dataset-SFT/resolve/main/SFT_structGeneral_310860.json)获取原始 JSON，再运行 `.\.venv\Scripts\python.exe scripts/setup_data.py --source D:\datasets\SFT_structGeneral_310860.json`。已有完整课程数据包时脚本跳过下载，校验并生成缺失的索引。
+- 打开 [预测页](http://127.0.0.1:8080/pred)，输入“腹痛腹泻”验证前三个候选及相似医案检索。页面使用本地 bge-top7-v1，无需 GPU、重新训练或 API 密钥。仅供教学演示。
+- 旧版 /submitModel 疾病分类请求（未指定 syndrome）默认使用 char-lr-1，首次从课程训练集拟合。仓库未包含开发机上的 macbert、medical30k 实验集成模型，旧接口预测分数可能不同。
 - 本项目供本机课程演示使用，无用户鉴权。不要将开发服务暴露到公网。
 
 ## 助手开发与迁移

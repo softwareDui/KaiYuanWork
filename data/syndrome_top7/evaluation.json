@@ -1,0 +1,52 @@
+{
+  "labels": [
+    "寒热错杂证",
+    "肝郁腑实证",
+    "少阳证",
+    "水湿内停证",
+    "痰气互结证",
+    "血瘀证",
+    "中焦虚寒证"
+  ],
+  "validation": {
+    "total": 8824,
+    "inside": 1581,
+    "full": {
+      "correct": 908,
+      "top3": 1405,
+      "high": 3,
+      "high_correct": 3,
+      "outside_high": 10,
+      "mean_confidence": 0.5832581520080566
+    },
+    "chief": {
+      "correct": 765,
+      "top3": 1268,
+      "high": 2,
+      "high_correct": 2,
+      "outside_high": 1,
+      "mean_confidence": 0.4899308681488037
+    }
+  },
+  "temperature": 1.2,
+  "test": {
+    "total": 7931,
+    "inside": 1319,
+    "full": {
+      "correct": 753,
+      "top3": 1181,
+      "high": 7,
+      "high_correct": 7,
+      "outside_high": 7,
+      "mean_confidence": 0.5858436226844788
+    },
+    "chief": {
+      "correct": 626,
+      "top3": 1071,
+      "high": 0,
+      "high_correct": 0,
+      "outside_high": 2,
+      "mean_confidence": 0.49557390809059143
+    }
+  }
+}

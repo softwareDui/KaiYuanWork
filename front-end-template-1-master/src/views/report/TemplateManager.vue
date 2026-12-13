@@ -39,16 +39,13 @@
         </li>
         <li v-if="!filtered.length" class="rp-empty">没有符合条件的模板</li>
       </ul>
-      <p class="rp-hint rp-store-note">
-        自建模板保存在<b>当前浏览器</b>。换电脑或清缓存前请「导出」为 JSON 备份，组员可「导入」后使用。
-      </p>
     </aside>
 
     <!-- ================= 右：编辑器 ================= -->
     <section v-if="draft" class="rp-mgr-main">
       <div class="rp-card rp-editor-head">
         <div v-if="draft.builtin" class="rp-alert rp-alert--info">
-          系统内置模板为只读。点击「复制为我的模板」后即可修改模块、保存版本和发布。
+          内置模板只读
         </div>
         <div class="rp-meta-grid">
           <label class="rp-field rp-field--wide">
@@ -85,11 +82,9 @@
               <span class="rp-mini rp-mini--lg">{{ b.icon }}</span>
               <span class="rp-palette-text">
                 <strong>{{ b.name }}</strong>
-                <small>{{ b.desc }}</small>
               </span>
             </button>
           </div>
-          <p class="rp-hint">拖动右侧模块左边的 ⋮⋮ 可调整顺序。</p>
         </div>
 
         <!-- 模块列表 -->
@@ -195,7 +190,7 @@
     </section>
 
     <section v-else class="rp-mgr-main rp-card rp-placeholder">
-      <p>在左侧选择一个模板，或新建 / 导入模板。</p>
+      <p>未选择模板</p>
     </section>
 
     <!-- 确认对话框 -->

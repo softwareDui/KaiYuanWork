@@ -63,13 +63,15 @@
       </article>
     </div>
 
+    <slot />
+
     <!-- 11 维字段完整性与缺失率诊断 -->
     <div class="diag-panel">
       <div class="diag-head">
         <div>
           <h3 class="panel-title">数据质量与字段缺失诊断</h3>
           <p class="panel-sub">
-            基于当前查看版本（V{{ viewVersionId }} · 共 {{ formatNum(viewTotal) }} 条）统计 11 个核心字段有效率，点击「筛缺失」可立即定位未记录医案
+            V{{ viewVersionId }} · {{ formatNum(viewTotal) }} 条医案
           </p>
         </div>
         <div class="diag-actions">

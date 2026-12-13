@@ -22,10 +22,7 @@
       <div class="selection-toolbar" @pointerdown.stop>
         <svg class="selection-tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5M8 8h8v8H8Z"/></svg>
         <div class="selection-instructions">
-          <strong>选择要分析的图表</strong
-          ><span>{{
-            selected ? selected.label : "拖动框选，或点击高亮图表"
-          }}</span>
+          <strong>{{ selected ? selected.label : "选择图表" }}</strong>
         </div>
         <button class="analyze-selection" :disabled="!selected || loading" @click="analyze">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 15V9m6 6V4m6 11V7"/></svg>

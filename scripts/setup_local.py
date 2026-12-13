@@ -31,7 +31,7 @@ with (
     q.execute("SELECT @@partial_revokes")
     schema = "medical_tcm_course" if q.fetchone()[0] else r"medical\_tcm\_course"
     q.execute(
-        f"GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, REFERENCES ON `{schema}`.* TO %s@'localhost'", (user,)
+        f"GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX, REFERENCES ON `{schema}`.* TO %s@'localhost'", (user,)
     )
     with config.open("x", encoding="utf-8") as f:
         f.write(

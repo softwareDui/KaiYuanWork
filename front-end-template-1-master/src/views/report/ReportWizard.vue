@@ -1,14 +1,13 @@
 <template>
-  <div class="st">
+  <div class="st" :class="{ 'has-outline': report }">
     <!-- ======================= 左：设置 ======================= -->
     <aside class="st-side">
       <!-- 01 模板 -->
       <section class="st-sec">
         <header class="st-sec-head">
-          <span class="st-no">01</span>
           <h3>报告模板</h3>
           <button v-if="template && !picking" type="button" class="st-link" @click="picking = true">更换</button>
-          <button v-else type="button" class="st-link" @click="$emit('manage')">模板库 →</button>
+          <button v-else type="button" class="st-link" @click="$emit('manage')">模板库</button>
         </header>
 
         <div v-if="template && !picking" class="st-chosen">
@@ -16,7 +15,6 @@
             <b>{{ template.name }}</b>
             <span class="st-type" :class="'t-' + template.type">{{ template.type }}</span>
           </div>
-          <p>{{ template.scene || "（未填写用途说明）" }}</p>
           <div class="st-dots">
             <span v-for="b in template.blocks" :key="b.id" class="st-dot" :title="catalog[b.type].name + (b.title ? '：' + b.title : '')">{{ catalog[b.type].icon }}</span>
           </div>
@@ -52,7 +50,6 @@
       <!-- 02 数据 -->
       <section class="st-sec" :class="{ disabled: !template }">
         <header class="st-sec-head">
-          <span class="st-no">02</span>
           <h3>数据与范围</h3>
         </header>
         <label class="st-field">
@@ -60,7 +57,7 @@
           <input v-model.trim="title" maxlength="80" placeholder="默认使用模板名称" :disabled="!template" />
         </label>
         <div class="st-field">
-          <span>统计时段 <em>按医案收集日期筛选</em></span>
+          <span>采集时段</span>
           <div class="st-chips st-chips--tight" role="group" aria-label="统计时段">
             <button
               v-for="r in quickRanges"
@@ -77,7 +74,6 @@
             <span>至</span>
             <input v-model="endDate" type="date" :min="startDate || undefined" aria-label="结束日期" :disabled="!template" @input="range = 'custom'" />
           </div>
-          <em v-if="range !== 'all'" class="st-hint">报告统计该时段内收集的医案，并与等长的上一时段比较。</em>
         </div>
         <label v-if="range === 'all'" class="st-field">
           <span>截至版本</span>
@@ -87,7 +83,7 @@
           </select>
         </label>
         <div class="st-field">
-          <span>医案范围 <em>留空即全部</em></span>
+          <span>医案范围</span>
           <div class="st-filters"><Filters v-model="filters" :version="versionId" /></div>
           <div v-if="filterChips.length" class="st-chips">
             <span v-for="c in filterChips" :key="c.key" class="st-chip on">
@@ -101,10 +97,10 @@
             <option :value="null">模板默认（{{ defaultBaseText }}）</option>
             <option v-for="v in earlierVersions" :key="v.versionId" :value="v.versionId">V{{ v.versionId }} · {{ fmt(v.total) }} 条</option>
           </select>
-          <em v-if="!earlierVersions.length" class="st-warn">只有一个版本，跨版本章节会提示需要更早的版本。</em>
+          <em v-if="!earlierVersions.length" class="st-warn">暂无更早版本</em>
         </label>
         <div class="st-field">
-          <span>附加分组统计 <em>模板中没有时自动补充对应章节</em></span>
+          <span>附加分组统计</span>
           <div class="st-checks">
             <label><input type="checkbox" v-model="extraGroups" value="ageBand" :disabled="!template" />按年龄分组</label>
             <label><input type="checkbox" v-model="extraGroups" value="sex" :disabled="!template" />按性别分组</label>
@@ -123,7 +119,6 @@
       <!-- 03 输出 -->
       <section class="st-sec" :class="{ disabled: !template }">
         <header class="st-sec-head">
-          <span class="st-no">03</span>
           <h3>生成选项</h3>
         </header>
         <label class="st-switch">
@@ -131,14 +126,13 @@
           <span class="st-switch-ui"></span>
           <span>
             附加在线解读
-            <em>DeepSeek，仅发送总数与字段有效条数</em>
+            <em>仅发送汇总条数。</em>
           </span>
         </label>
       </section>
 
       <section v-if="template" class="st-sec st-preview">
         <header class="st-sec-head">
-          <span class="st-no">✓</span>
           <h3>参数预览</h3>
         </header>
         <dl>
@@ -155,22 +149,23 @@
           <span v-if="busy" class="st-spin"></span>
           {{ busy ? "正在撰写报告…" : report && !stale ? "重新生成" : "生成报告" }}
         </button>
-        <p v-if="stale && report" class="st-stale">设置已修改，预览尚未更新</p>
+        <p v-if="stale && report" class="st-stale">预览待更新</p>
         <button v-if="template" type="button" class="st-reset" :disabled="busy" @click="resetAll">重置设置</button>
       </div>
     </aside>
 
     <!-- ======================= 中：文档画布 ======================= -->
-    <section class="st-canvas">
+    <section class="st-canvas" :class="{ 'st-canvas--empty': !template && !busy && !report }">
       <div class="st-bar no-print">
-        <div class="st-status">
-          <template v-if="report">
-            <span class="st-pulse" :class="{ stale }"></span>
-            <b>{{ stale ? "预览已过期" : "报告已生成" }}</b>
-            <span>V{{ report.versionId }} · {{ fmt(report.total) }} 条 · {{ report.generatedAt.slice(11) }}</span>
-          </template>
-          <template v-else-if="template"><span class="st-pulse idle"></span><b>草稿预览</b><span>点击「生成报告」填入数据</span></template>
-          <template v-else><span class="st-pulse idle"></span><b>未选择模板</b></template>
+        <div class="st-canvas-heading">
+          <h3>报告预览</h3>
+          <div class="st-status">
+            <template v-if="report">
+              <b v-if="stale">预览已过期</b>
+              <span>V{{ report.versionId }} · {{ fmt(report.total) }} 条 · {{ report.generatedAt.slice(11) }}</span>
+            </template>
+            <b v-else-if="template">草稿</b>
+          </div>
         </div>
         <div class="st-actions">
           <button type="button" class="st-btn" :disabled="!ready || exporting" @click="exportWord">
@@ -209,47 +204,39 @@
         <div v-else-if="template" class="doc doc--draft">
           <article class="sheet art">
             <h1 class="art-title">{{ title || template.name }}</h1>
-            <p class="art-date">（草稿 · 尚未填入数据）</p>
             <ol class="draft-outline">
-              <li><b>摘要</b>目的 · 方法 · 结果 · 结论 · 关键词</li>
+              <li>摘要</li>
               <li><b>1</b>引言</li>
-              <li><b>2</b>资料与方法<em>资料来源 · 纳入标准 · 变量定义 · 统计学方法</em></li>
-              <li><b>3.1</b>一般资料<em>表 1 研究对象一般特征</em></li>
-              <li v-for="(b, i) in resultBlocks" :key="b.id"><b>3.{{ i + 2 }}</b>{{ b.title || catalog[b.type].name }}<em>{{ blockSummary(b) }}</em></li>
-              <li><b>4</b>讨论<em>主要发现 · 中医学阐释 · 局限性</em></li>
+              <li><b>2</b>资料与方法</li>
+              <li><b>3.1</b>一般资料</li>
+              <li v-for="(b, i) in resultBlocks" :key="b.id"><b>3.{{ i + 2 }}</b>{{ b.title || catalog[b.type].name }}</li>
+              <li><b>4</b>讨论</li>
               <li><b>5</b>结论</li>
-              <li><b>6</b>总结<em>本期概况 · 人群特征 · 证治特点 · 数据质量 · 下一步建议</em></li>
-              <li><b>文献</b>参考文献</li>
+              <li><b>6</b>总结</li>
+              <li>参考文献</li>
             </ol>
-            <button type="button" class="st-btn st-btn--primary draft-cta" :disabled="busy" @click="generate">用真实数据撰写这份报告</button>
+            <button type="button" class="st-btn st-btn--primary draft-cta" :disabled="busy" @click="generate">生成报告</button>
           </article>
         </div>
 
         <div v-else class="st-welcome">
-          <svg viewBox="0 0 120 120" aria-hidden="true">
-            <rect x="6" y="6" width="108" height="108" rx="10" fill="none" stroke="currentColor" stroke-width="4" />
-            <text x="60" y="56" text-anchor="middle" font-size="30" font-family="KaiTi, STKaiti, serif" fill="currentColor">医案</text>
-            <text x="60" y="92" text-anchor="middle" font-size="30" font-family="KaiTi, STKaiti, serif" fill="currentColor">报告</text>
-          </svg>
-          <h3>从一份模板开始</h3>
-          <p>在左侧选择模板，系统会按所选时段与范围撰写一份含摘要、图表、结论与总结的完整报告。</p>
+          请选择模板
         </div>
       </div>
 
-      <p v-if="newerVersion" class="st-newer no-print">已采集到新版本 V{{ newerVersion }}，当前报告固定在 V{{ report.versionId }}。</p>
+      <p v-if="newerVersion" class="st-newer no-print">报告 V{{ report.versionId }} · 最新 V{{ newerVersion }}</p>
     </section>
 
     <!-- ======================= 右：大纲 ======================= -->
-    <nav class="st-outline no-print" aria-label="报告目录">
+    <nav v-if="report" class="st-outline no-print" aria-label="报告目录">
       <div class="st-outline-in">
         <h4>文档大纲</h4>
-        <ol v-if="report">
+        <ol>
           <li v-for="o in outline" :key="o.id" :class="{ on: activeId === o.id }">
-            <a :href="'#' + o.id" @click.prevent="scrollTo(o.id)"><span>{{ o.no }}</span>{{ o.text }}</a>
+            <button type="button" @click="scrollTo(o.id)"><span>{{ o.no }}</span>{{ o.text }}</button>
           </li>
         </ol>
-        <p v-else class="st-outline-empty">生成后在这里快速跳转章节。</p>
-        <div v-if="report" class="st-outline-meta">
+        <div class="st-outline-meta">
           <div><span>结果小节</span><b>{{ outline.length - 7 }}</b></div>
           <div><span>图表</span><b>{{ figureCount }}</b></div>
           <div><span>已改文字</span><b>{{ Object.keys(texts).length }}</b></div>
@@ -265,7 +252,7 @@ import BlockConfig from "./BlockConfig.vue";
 import ReportPaper from "./ReportPaper.vue";
 import { get, post, download, errorText, scopeName, labels } from "../../api/tcm";
 import { observeCases } from "../../api/caseUpdates";
-import { BLOCKS, CHART_TYPES, clone } from "./templateStore";
+import { BLOCKS, clone } from "./templateStore";
 
 export default {
   name: "ReportWizard",
@@ -497,18 +484,6 @@ export default {
       const next = { ...this.filters };
       delete next[key];
       this.filters = next;
-    },
-    blockSummary(b) {
-      if (b.type === "ranking") {
-        const natural = ["sex", "ageBand"].includes(b.dimension);
-        return `${labels[b.dimension]}${natural ? "" : ` 前 ${b.limit}`} · ${CHART_TYPES[b.chart]}`;
-      }
-      if (b.type === "compare") {
-        const g = (x) => x.name || scopeName(x.filters);
-        return `${g(b.groupA)} vs ${g(b.groupB)}`;
-      }
-      if (b.type === "change") return `${labels[b.dimension]} 版本变化`;
-      return BLOCKS[b.type].name;
     },
     scrollTo(id) {
       const el = document.getElementById(id);

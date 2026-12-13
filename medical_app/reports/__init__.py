@@ -3,7 +3,7 @@
 import io
 from docx import Document
 from flask import Blueprint, send_file
-from ..api import body, ok
+from ..http import body, ok
 from .. import tcm_query as query
 
 bp = Blueprint("reports", __name__)

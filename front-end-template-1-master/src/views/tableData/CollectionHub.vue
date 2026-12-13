@@ -3,14 +3,12 @@
     <div class="console-head">
       <div>
         <div class="eyebrow-row">
-          <span class="eyebrow-tag">COLLECTION ENGINE</span>
           <span class="status-pill" :class="statusClass">
             <i class="pulse-dot"></i>
             {{ statusLabel }}
           </span>
         </div>
         <h3 class="panel-title">中医医案采集与调度控制台</h3>
-        <p class="panel-sub">{{ scheduleSummary }}</p>
       </div>
 
       <div class="console-actions">
@@ -46,7 +44,7 @@
       <div class="pool-progress-box">
         <div class="pool-progress-head">
           <span>
-            数据源：<b>{{ state.sourceCode || "tcm_struct_general_v2" }}</b>
+            数据来源：<b>中医医案数据集</b>
           </span>
           <span class="pool-nums">
             已入库 <b>{{ formatNum(state.total) }}</b> / {{ formatNum(state.poolTotal) }} 条
@@ -69,7 +67,6 @@
       <div class="interval-box">
         <div class="interval-head">
           <span class="interval-title">自动采集时间间隔</span>
-          <small>支持预设快速切换或自定义 1–1440 分钟，修改后自动调度即时生效</small>
         </div>
         <div class="interval-controls">
           <div class="interval-presets" role="group" aria-label="快速选择采集间隔">
@@ -111,11 +108,11 @@
       <!-- 调度与心跳明细 -->
       <div class="task-meta-grid">
         <div class="task-meta-item">
-          <span class="meta-label">后台调度器</span>
+          <span class="meta-label">采集服务</span>
           <strong :class="state.online ? 'text-teal' : 'text-amber'">
             {{ state.online ? "在线运行中" : "离线（手动采集可用）" }}
           </strong>
-          <small>最近心跳：{{ state.schedulerSeen ? formatTime(state.schedulerSeen) : "未启动调度器" }}</small>
+          <small>{{ state.schedulerSeen ? "最近检查：" + formatTime(state.schedulerSeen) : "尚未检查" }}</small>
         </div>
 
         <div class="task-meta-item">
@@ -128,8 +125,8 @@
               state.nextAt
                 ? "下次计划：" + formatTime(state.nextAt)
                 : state.enabled && !state.online
-                ? "等待启动 python -m medical_app.scheduler"
-                : "可随时调整间隔或启停自动任务"
+                ? "自动采集暂不可用"
+                : ""
             }}
           </small>
         </div>
@@ -139,13 +136,7 @@
           <strong :class="state.failed ? 'text-red' : 'text-blue'">
             {{ state.failed ? "异常待重试" : "V" + state.versionId + " 正常" }}
           </strong>
-          <small>
-            {{
-              pendingRequest
-                ? "检测到未确认请求，可幂等重试"
-                : "事务失败自动整批回滚，保障版本一致"
-            }}
-          </small>
+          <small v-if="pendingRequest">上次采集尚未确认</small>
         </div>
       </div>
     </div>
@@ -218,23 +209,8 @@ export default {
       if (s.failed) return "调度异常";
       if (!s.hasMore) return "采集完成";
       if (s.enabled && s.online) return "自动采集中";
-      if (s.enabled && !s.online) return "调度器离线";
+      if (s.enabled && !s.online) return "自动采集不可用";
       return "已暂停";
-    },
-    scheduleSummary() {
-      const s = this.state;
-      if (!s) return "正在连接后端采集服务…";
-      if (!s.hasMore) return "采集池全部 306,633 条医案已入库完毕，不可变版本记录可供历史溯源。";
-      if (s.failed) return "上一次自动调度任务异常，已保留进度游标等待重试；手动采集仍可立即执行。";
-      const min = s.batchMin || 320;
-      const max = s.batchMax || 880;
-      if (!s.enabled) {
-        return `自动采集已暂停（当前设定间隔 ${this.currentInterval} 分钟），点击「立即采集」将模拟单次抓取并动态入库 ${min}–${max} 条医案。`;
-      }
-      if (!s.online) {
-        return `已开启自动采集（每 ${this.currentInterval} 分钟），后台调度服务离线（需运行 python -m medical_app.scheduler）；手动采集独立可用。`;
-      }
-      return `自动调度运行中（间隔 ${this.currentInterval} 分钟）· 下次预计执行 ${formatTime(s.nextAt)}`;
     },
   },
   methods: {

@@ -1,0 +1,44 @@
+{
+  "_name_or_path": "BAAI/bge-small-zh-v1.5",
+  "architectures": [
+    "BertForSequenceClassification"
+  ],
+  "attention_probs_dropout_prob": 0.1,
+  "classifier_dropout": null,
+  "gradient_checkpointing": false,
+  "hidden_act": "gelu",
+  "hidden_dropout_prob": 0.1,
+  "hidden_size": 512,
+  "id2label": {
+    "0": "\u5bd2\u70ed\u9519\u6742\u8bc1",
+    "1": "\u809d\u90c1\u8151\u5b9e\u8bc1",
+    "2": "\u5c11\u9633\u8bc1",
+    "3": "\u6c34\u6e7f\u5185\u505c\u8bc1",
+    "4": "\u75f0\u6c14\u4e92\u7ed3\u8bc1",
+    "5": "\u8840\u7600\u8bc1",
+    "6": "\u4e2d\u7126\u865a\u5bd2\u8bc1"
+  },
+  "initializer_range": 0.02,
+  "intermediate_size": 2048,
+  "label2id": {
+    "\u4e2d\u7126\u865a\u5bd2\u8bc1": 6,
+    "\u5bd2\u70ed\u9519\u6742\u8bc1": 0,
+    "\u5c11\u9633\u8bc1": 2,
+    "\u6c34\u6e7f\u5185\u505c\u8bc1": 3,
+    "\u75f0\u6c14\u4e92\u7ed3\u8bc1": 4,
+    "\u809d\u90c1\u8151\u5b9e\u8bc1": 1,
+    "\u8840\u7600\u8bc1": 5
+  },
+  "layer_norm_eps": 1e-12,
+  "max_position_embeddings": 512,
+  "model_type": "bert",
+  "num_attention_heads": 8,
+  "num_hidden_layers": 4,
+  "pad_token_id": 0,
+  "position_embedding_type": "absolute",
+  "torch_dtype": "float32",
+  "transformers_version": "4.38.2",
+  "type_vocab_size": 2,
+  "use_cache": true,
+  "vocab_size": 21128
+}

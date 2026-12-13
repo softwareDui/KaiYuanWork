@@ -6,7 +6,7 @@ from urllib.request import Request, urlopen
 
 from flask import Blueprint
 from werkzeug.exceptions import BadRequest
-from ..api import ok, body
+from ..http import ok, body
 from .. import tcm_query as q
 from ..reports import describe
 

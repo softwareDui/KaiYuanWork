@@ -48,7 +48,7 @@
           :key="u.key"
           :class="['gchip', { focused: focusedIdx === i, dimmed: focusedIdx !== null && focusedIdx !== i }]"
           :style="{ '--c': u.color }"
-          :title="u.scope + '（点击聚焦该组，再次点击取消）'"
+          :title="u.scope"
           @click="toggleFocus(i)"
         >
           <i class="gchip-dot"></i>
@@ -100,7 +100,6 @@
                 明细全表 ({{ rows.length }})
               </button>
             </div>
-            <span class="strip-sym" aria-hidden="true">◈</span>
           </div>
         </header>
 
@@ -131,7 +130,7 @@
               <input type="checkbox" v-model="onlyDiff" @change="renderMain" />
               <span>去噪(≥1.5pp)</span>
             </label>
-            <span class="sub-hint">{{ mainSubtitle }}</span>
+            <span v-if="chartType === 'diff'" class="sub-hint">基准：{{ appliedUnits[baselineIdx]?.label || "A" }}</span>
           </template>
 
           <template v-else>
@@ -146,7 +145,7 @@
               <button :aria-pressed="denominator === 'valid'" @click="setDenominator('valid')">有效分母</button>
             </div>
             <span class="sub-hint">
-              共 {{ result.totalItems || rows.length }} 种 · 差值相对【{{ appliedUnits[baselineIdx]?.label }}】· 点击数字下钻
+              共 {{ result.totalItems || rows.length }} 种 · 基准：{{ appliedUnits[baselineIdx]?.label }}
             </span>
           </template>
         </div>
@@ -155,7 +154,7 @@
         <div v-show="mainView === 'chart'" class="stage-body">
           <div v-if="chartRows.length" ref="main" class="chart-fill"></div>
           <div v-else class="empty-state">
-            {{ onlyDiff ? "当前维度没有极差 ≥ 1.5pp 的条目，可取消“去噪”查看全部。" : "当前条件下该维度无有效记录。" }}
+            {{ onlyDiff ? "暂无差异 ≥ 1.5 个百分点的项目" : "暂无有效记录" }}
           </div>
         </div>
 
@@ -242,7 +241,6 @@
                 已隐藏 {{ hiddenPortraitCount }} 个无差异图
               </span>
             </div>
-            <span class="strip-sym" aria-hidden="true">◫</span>
           </header>
 
           <div class="portrait-tabs" v-if="valuablePortraits.length">
@@ -272,11 +270,10 @@
         <article class="tcm-panel corner-box topdiff-card">
           <header class="panel-strip compact">
             <div class="strip-left">
-              <h3>显著差异速览 · 点击下钻医案</h3>
+              <h3>显著差异</h3>
             </div>
             <div class="strip-right">
-              <button class="more-link" @click="setMainView('table')">全部 {{ rows.length }} 项 →</button>
-              <span class="strip-sym" aria-hidden="true">⌁</span>
+              <button class="act-btn" @click="setMainView('table')">查看全部 {{ rows.length }} 项</button>
             </div>
           </header>
           <div class="topdiff-list" v-if="topDiffList.length">
@@ -291,7 +288,7 @@
                   :key="u.key"
                   class="td-pill"
                   :style="{ '--c': u.color, opacity: opacityFor(i) }"
-                  :title="`${u.label}：${r.counts[i]} 条（${r.shares[i].toFixed(1)}%），点击查看医案`"
+                  :title="`${u.label}：${r.counts[i]} 条（${r.shares[i].toFixed(1)}%）`"
                   @click="drill(i, r)"
                 >
                   <i class="td-dot"></i>
@@ -308,7 +305,7 @@
 
     <!-- 首次加载空态 -->
     <section v-else class="tcm-panel corner-box empty-stage">
-      <p>{{ busy ? "正在加载分组对比数据…" : "请配置至少 2 个对比组开始分析" }}</p>
+      <p v-if="busy" role="status">正在加载…</p>
       <button v-if="!busy" class="primary-btn" @click="openDrawer">配置对比组</button>
     </section>
 
@@ -319,7 +316,6 @@
           <header class="drawer-head">
             <div>
               <h2>{{ mode === "groups" ? "配置对比人群" : "配置对比批次" }}</h2>
-              <p>{{ mode === "groups" ? "支持 2~5 组独立筛选 · 自动校验匹配条数，0 条数据不可提交" : "选择 2~5 个采集批次进行横向对比" }}</p>
             </div>
             <button class="close-x" @click="closeDrawer">×</button>
           </header>
@@ -487,13 +483,13 @@
                           {{ opt.name }}
                         </li>
                       </template>
-                      <li v-else class="combo-empty">无匹配候选，请尝试更换关键词</li>
+                      <li v-else class="combo-empty">无匹配项</li>
                     </ul>
                   </div>
                 </div>
 
                 <p v-if="g.enabled && g.previewTotal === 0" class="zero-tip">
-                  当前条件匹配 0 条医案，请修改筛选条件或关闭此组后再提交。
+                  无匹配医案
                 </p>
               </article>
 
@@ -574,10 +570,10 @@
                 </div>
 
                 <p v-if="b.enabled && !b.batchIds.length" class="zero-tip">
-                  请至少勾选 1 个批次，或关闭此组。
+                  未选择批次
                 </p>
                 <p v-else-if="b.enabled && b.previewTotal === 0" class="zero-tip">
-                  所选批次在当前性别/年龄筛选下为 0 条医案，无法参与对比。
+                  无匹配医案
                 </p>
               </article>
 
@@ -690,7 +686,7 @@ export default {
       ages,
       presets: PRESETS,
       filterCategories: FILTER_CATEGORIES,
-      mode: "groups",
+      mode: this.$route.query.mode === "batches" ? "batches" : "groups",
       versions: [],
       versionId: null,
       dimension: "syndrome",
@@ -837,14 +833,6 @@ export default {
         });
       }
       return list;
-    },
-    mainSubtitle() {
-      if (this.chartType === "dumbbell") return "连线越长差异越大 · 点击圆点下钻";
-      if (this.chartType === "quadrant") return "对角线附近为共性，偏离越远特异性越强 · 点击气泡下钻";
-      if (this.chartType === "trend") return "Top 5 显著变化特征随批次阶段的演进走势 · 点击节点下钻";
-      if (this.chartType === "heatmap") return "颜色越亮占比越高 · 点击格子下钻";
-      if (this.chartType === "diff") return `以【${this.appliedUnits[this.baselineIdx]?.label || "A"}】为 0 轴`;
-      return "点击柱条可下钻查看医案";
     },
     portraitCandidates() {
       if (!this.result) return [];
@@ -1025,6 +1013,11 @@ export default {
     coverageDiagnosis() {
       const c = this.coverageStats;
       return `覆盖率相差 ${c.spread.toFixed(1)}pp（${c.minLabel}仅 ${c.min.toFixed(0)}%）`;
+    },
+  },
+  watch: {
+    "$route.query.mode"(mode) {
+      this.switchMode(mode === "batches" ? "batches" : "groups");
     },
   },
   created() {
@@ -2812,13 +2805,13 @@ export default {
 <style scoped>
 /* ========== 首页同款深海科技单屏观测台（保留动态星空） ========== */
 .gc-stage {
-  --ink: #e2f2ff;
-  --muted: #93b9db;
-  --cyan: #66ede2;
+  --ink: var(--work-text);
+  --muted: var(--work-muted);
+  --cyan: var(--work-accent);
   --sky: #70defc;
-  --border: rgba(70, 138, 217, 0.42);
-  --panel-bg: linear-gradient(142deg, rgba(18, 44, 85, 0.78), rgba(8, 24, 51, 0.9) 68%);
-  height: calc(100vh - 96px);
+  --border: var(--work-line);
+  --panel-bg: var(--work-panel);
+  height: calc(100vh - var(--page-frame-vertical-space, 96px));
   min-height: 580px;
   width: min(1540px, 100%);
   margin: 0 auto;
@@ -2840,31 +2833,8 @@ export default {
   position: relative;
   border: 1px solid var(--border);
   background: var(--panel-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 12px 32px rgba(3, 12, 28, 0.42), inset 0 0 18px rgba(70, 138, 217, 0.1);
+  box-shadow: var(--work-glint);
 }
-.corner-box::before,
-.corner-box::after {
-  content: "";
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  pointer-events: none;
-  border-color: var(--sky);
-  border-style: solid;
-}
-.corner-box::before {
-  top: -1px;
-  left: -1px;
-  border-width: 2px 0 0 2px;
-}
-.corner-box::after {
-  bottom: -1px;
-  right: -1px;
-  border-width: 0 2px 2px 0;
-}
-
 /* ---------- 顶部控制条 ---------- */
 .cmd-bar {
   flex: none;
@@ -3090,7 +3060,7 @@ export default {
   gap: 8px;
   padding: 6px 10px;
   border-bottom: 1px solid rgba(59, 158, 195, 0.55);
-  background: linear-gradient(115deg, rgba(32, 87, 139, 0.82) 0%, rgba(22, 75, 120, 0.82) 60%, rgba(15, 40, 63, 0.78) 61%);
+  background: var(--work-heading);
 }
 .panel-strip.compact {
   padding: 5px 9px;
@@ -3115,11 +3085,6 @@ export default {
   font-weight: 700;
   color: #effaff;
   white-space: nowrap;
-}
-.strip-sym {
-  color: #6bf6ff;
-  font-size: 14px;
-  line-height: 1;
 }
 .auto-pill {
   font-size: 11px;
@@ -3249,7 +3214,8 @@ export default {
 }
 .data-tbl {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -3291,6 +3257,7 @@ export default {
 .data-tbl td {
   padding: 6px 9px;
   border-bottom: 1px solid rgba(50, 119, 157, 0.28);
+  vertical-align: middle;
 }
 .data-tbl tbody tr:hover td {
   background: rgba(70, 138, 217, 0.12);
@@ -3352,7 +3319,7 @@ export default {
   height: 100%;
   border-radius: 99px;
 }
-.col-range {
+.data-tbl .col-range {
   text-align: right;
   white-space: nowrap;
 }
@@ -3386,7 +3353,7 @@ export default {
   padding: 9px 12px;
   border: 1px solid rgba(64, 141, 194, 0.5);
   border-radius: 4px;
-  background: linear-gradient(145deg, rgba(24, 65, 107, 0.85), rgba(16, 41, 71, 0.92));
+  background: var(--work-panel);
   box-shadow: inset 0 1px rgba(112, 211, 255, 0.35);
   display: flex;
   flex-direction: column;
@@ -3601,17 +3568,6 @@ export default {
 .topdiff-card {
   flex: 0.88;
   min-height: 0;
-}
-.more-link {
-  border: 0;
-  background: none;
-  color: #70defc;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-.more-link:hover {
-  text-decoration: underline;
 }
 .topdiff-list {
   flex: 1;

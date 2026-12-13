@@ -3,11 +3,7 @@
     <!-- 顶部栏 -->
     <div class="explorer-head">
       <div>
-        <span class="eyebrow-tag">CASE EXPLORER</span>
         <h3 class="panel-title">医案检索与数据演示</h3>
-        <p class="panel-sub">
-          支持多条件交集筛选、常用方案保存、逐行自动滚动演示与脱敏病例详情查看
-        </p>
       </div>
 
       <div class="explorer-head-actions">
@@ -17,7 +13,6 @@
           :class="autoScroll ? 'tm-btn-primary' : 'tm-btn-outline'"
           :aria-pressed="autoScroll"
           @click="toggleAutoScroll"
-          title="开启后将逐行自动滚动浏览当前列表，鼠标悬停或手动滚动时自动暂停"
         >
           {{ autoScroll ? (scrollPaused ? "演示中（已暂停）" : "停止自动演示") : "自动滚动演示" }}
         </button>
@@ -136,7 +131,6 @@
       <div class="preset-bar">
         <div class="preset-list">
           <span class="preset-caption">常用方案：</span>
-          <span v-if="!presets.length" class="preset-empty">暂未保存方案，配置筛选后可在右侧命名保存</span>
           <div v-for="p in presets" :key="p.id" class="preset-chip">
             <button type="button" class="preset-apply" @click="applyPreset(p)" :title="p.summary">
               {{ p.name }}
@@ -224,7 +218,7 @@
         <table class="case-table">
           <thead>
             <tr>
-              <th style="width: 112px">编号（点击详情）</th>
+              <th style="width: 112px">编号</th>
               <th style="width: 64px">性别</th>
               <th style="width: 66px">年龄</th>
               <th style="min-width: 240px">主诉摘要与症状词</th>
@@ -272,8 +266,10 @@
                 <span v-else class="muted-dash">未记录</span>
               </td>
               <td class="time-cell">
-                <span class="batch-pill">V{{ r.versionId }}</span>
-                <span>{{ formatTime(r.collectedAt) }}</span>
+                <div class="time-cell-content">
+                  <span class="batch-pill">V{{ r.versionId }}</span>
+                  <span>{{ formatTime(r.collectedAt) }}</span>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -406,7 +402,7 @@
           </div>
         </div>
 
-        <p class="detail-disclaimer">医案记录仅供课程统计与教学分析使用，不构成临床诊疗或用药建议。</p>
+        <p class="detail-disclaimer">仅供教学，不作诊疗依据。</p>
       </div>
     </el-dialog>
   </section>
@@ -1115,7 +1111,7 @@ export default {
 .case-table tbody td {
   padding: 10px 12px;
   border-bottom: 1px solid rgba(78, 134, 194, 0.34);
-  vertical-align: top;
+  vertical-align: middle;
   color: #f0f7ff;
 }
 
@@ -1224,16 +1220,19 @@ export default {
 }
 
 .time-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
   font-size: 12px;
   color: #c5dff7;
   white-space: nowrap;
 }
 
+.time-cell-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
 .batch-pill {
-  align-self: flex-start;
   padding: 1px 6px;
   border-radius: 4px;
   background: rgba(96, 165, 250, 0.25);

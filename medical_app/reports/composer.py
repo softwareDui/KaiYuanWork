@@ -821,7 +821,7 @@ def _top_rule(paragraph, size=6):
 
 
 def register(bp):
-    from ..api import body, ok
+    from ..http import body, ok
 
     @bp.post("/reports/template/generate")
     def template_preview():

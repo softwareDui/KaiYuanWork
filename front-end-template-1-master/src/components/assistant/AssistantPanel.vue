@@ -34,13 +34,16 @@
           @click="sidebarOpen = !sidebarOpen"
           aria-label="切换对话列表"
         >
-          ☰
+          <template v-if="compact || scope">☰</template>
+          <svg v-else viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/></svg>
         </button>
         <h2>{{ current ? current.title : "AI助手" }}</h2>
-        <span class="model-badge">DeepSeek</span
-        ><span class="connection-state" :class="{ online: state.connected }">{{
+        <template v-if="compact || scope">
+          <span class="model-badge">分析助手</span>
+          <span class="connection-state" :class="{ online: state.connected }">{{
           state.connected ? "已连接" : "连接中"
-        }}</span>
+          }}</span>
+        </template>
       </header>
       <div v-if="reference" class="reference-notice">
         <span>追问：{{ reference.label }}</span
@@ -52,8 +55,7 @@
       </div>
       <div ref="scroller" class="assistant-scroll" @scroll="onScroll">
         <div v-if="!messages.length" class="assistant-welcome">
-          <span class="welcome-mark">✦</span>
-          <h3>今天想了解什么？</h3>
+          <span v-if="compact || scope" class="welcome-mark">✦</span>
           <div class="welcome-tabs">
             <button
               :class="{ active: category === 'data' }"
@@ -70,7 +72,7 @@
             </button>
           </div>
           <div class="welcome-prompts">
-            <button v-for="(p, index) in prompts" :key="p[0]" @click="preset(p[1])" :title="p[1]">
+            <button v-for="(p, index) in prompts" :key="p[0]" @click="preset(p[1])">
               <svg class="prompt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <template v-if="category === 'data'">
                   <path v-if="index === 0" d="M5 19V13M12 19V5M19 19V9" />
@@ -290,7 +292,7 @@ export default {
         await api.initializeAssistant();
         if (this.scope && !this.scopeOpened) {
           this.scopeOpened = true;
-          await api.startChartAnalysis({...this.scope, dimension: "syndrome"}, "请分析这些医案的证型分布和字段覆盖情况。");
+          await api.startChartAnalysis({...this.scope, dimension: "syndrome"}, "分析所选医案");
           api.assistantState.drawerOpen = false;
         }
         await api.checkLatestVersion();
@@ -299,12 +301,12 @@ export default {
       }
     },
     fit() {
-      if (!this.compact)
-        this.$el.style.height =
-          Math.max(
-            360,
-            window.innerHeight - this.$el.getBoundingClientRect().top - 16
-          ) + "px";
+      if (this.compact) return;
+      const style = window.getComputedStyle(this.$el);
+      const bottomSpace = parseFloat(style.getPropertyValue("--page-frame-bottom-space")) || 16;
+      const availableHeight = window.innerHeight
+        - this.$el.getBoundingClientRect().top - bottomSpace - parseFloat(style.marginBottom);
+      this.$el.style.height = Math.max(360, availableHeight) + "px";
     },
     shortcut(e) {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
@@ -313,7 +315,7 @@ export default {
       }
     },
     fail(e) {
-      this.error = e.response?.data?.message || e.message || "操作失败，请重试";
+      this.error = e.response?.data?.message || "操作失败，请重试";
     },
     newChat() {
       api.startNewConversation();

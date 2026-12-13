@@ -11,7 +11,7 @@
       </button>
     </div>
     <button class="search-trigger" @click="$emit('search')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg> 搜索对话 <small>Ctrl K</small>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg> 搜索对话
     </button>
     <div class="sidebar-filters">
       <button :class="{ active: !favorites }" @click="favorites = false">

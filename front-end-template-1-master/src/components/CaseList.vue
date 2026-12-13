@@ -36,7 +36,7 @@
               <td class="summary">{{ r.chiefComplaint.slice(0, 60) || "—" }}</td>
               <td>{{ r.syndrome || "—" }}</td>
               <td>{{ r.formula || "—" }}</td>
-              <td>{{ r.collectedAt.replace("T", " ") }}</td>
+              <td class="case-collected-at">{{ r.collectedAt.replace("T", " ") }}</td>
             </tr>
           </tbody>
         </table>
@@ -46,7 +46,6 @@
         <button :disabled="page === 1 || busy" @click="load(page - 1)">上一页</button>
         <span>{{ page }} / {{ Math.max(1, Math.ceil(data.total / 25)) }}</span>
         <button :disabled="page * 25 >= data.total || busy" @click="load(page + 1)">下一页</button>
-        <small>点击编号查看详情</small>
       </div>
       <el-dialog title="医案分析" :visible.sync="assistant" custom-class="course-dialog" append-to-body>
         <Assistant v-if="assistant" :scope="request" />
@@ -67,7 +66,7 @@
           <b class="blue">{{ name }}　</b>
           {{ (Array.isArray(detail[k]) ? detail[k].join("、") : detail[k]) || "未记录" }}
         </p>
-        <small>医案记录仅供统计分析，不构成用药建议。</small>
+        <small>仅供教学，不作诊疗依据。</small>
       </div>
     </el-dialog>
   </section>
@@ -154,3 +153,9 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+.case-collected-at {
+  white-space: nowrap;
+}
+</style>

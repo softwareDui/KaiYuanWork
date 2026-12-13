@@ -6,7 +6,7 @@
         :value="value"
         @input="input"
         @keydown.enter="enter"
-        placeholder="询问系统数据，或继续追问…"
+        placeholder="输入问题"
         aria-label="输入问题"
         rows="2"
         maxlength="4000"
@@ -29,9 +29,8 @@
         ➤
       </button>
     </div>
-    <div class="composer-hint">
-      <span>{{ connected ? "DeepSeek" : "正在连接对话服务…" }}</span
-      ><span>Enter 发送 · Shift + Enter 换行</span>
+    <div v-if="!connected" class="composer-hint" role="status">
+      正在连接…
     </div>
   </div>
 </template>

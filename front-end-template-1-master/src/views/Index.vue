@@ -1,6 +1,6 @@
 <template>
   <main ref="board" class="tcm-home insights" aria-label="中医医案数据观测台">
-    <dv-border-box-10 class="outer-frame" :color="['#366ab4', '#4796e8']">
+    <PageFrame>
       <div class="board-shell">
         <Header v-if="$route.name === 'Index'" title="中医医案数据观测台" compact />
 
@@ -25,11 +25,6 @@
         <p v-if="loading && !data" class="notice" role="status">正在读取医案…</p>
 
         <div v-if="data" class="board-grid" :aria-busy="loading">
-          <BoardPanel class="age-panel" frame="dv-border-box-1" title="年龄与性别"
-            hint="各年龄段病例数 · 点击柱形筛选" symbol="◫">
-            <BoardChart :options="charts.age" label="按性别分组的年龄段病例柱状图" @choose="choose" />
-          </BoardPanel>
-
           <dv-border-box-8 class="flow-panel board-panel" :color="['#5397eb', '#74e1ff']" :dur="9">
             <section class="flow-content">
               <div class="findings">
@@ -43,7 +38,7 @@
                   <small>{{ isActive(f.type,f.values) ? "取消筛选" : active ? "切换筛选" : "查看 "+format(f.count)+" 条医案" }}</small>
                 </button>
               </div>
-              <header><h2>证型 — 方剂 — 药味 <small>图中 {{ data.flow.cases }} 条医案</small></h2><p>依次选取高频证型、方剂和药味 · 线宽按药味关联次数计算 · 点击查找全部匹配医案</p></header>
+              <header><h2>证型 — 方剂 — 药味 <small>{{ data.flow.cases }} 条医案</small></h2></header>
               <div class="flow-head" aria-hidden="true"><span>证型</span><span>方剂</span><span>药味</span></div>
               <BoardChart class="flow-chart" :options="charts.flow" label="证型方剂药味桑基图" @choose="choose" />
               <div v-if="data.flow.links.length" class="link-list">
@@ -52,63 +47,27 @@
                   <span>{{link[1]}}</span><span>{{link[2]}}</span><span>{{data.flow.support[data.flow.links.indexOf(link)]}} 条</span><span>{{link[3]}} 次</span>
                 </button>
               </div>
+              <section class="herb-panel">
+                <header><h2>{{ herbTable.title }} <small>{{ herbTable.hint }}</small></h2></header>
+                <BoardMatrix :table="herbTable" :heat-levels="heatLevels" :is-active="isActive" @select="select" />
+              </section>
             </section>
           </dv-border-box-8>
 
-          <BoardPanel class="diagnosis-panel" frame="dv-border-box-1" title="诊断记录结构"
-            hint="仅统计记有证型或西医诊断的医案" symbol="◔">
-            <div class="diagnosis-layout">
-              <div class="diagnosis-keys">
-                <button v-for="(label, index) in diagnoses.slice(0,3)" :key="label" type="button" :disabled="!data.diagnosis[index]"
-                  :aria-pressed="isActive('diagnosis', [index])" @click="select('diagnosis', [index], label)">
-                  <i :style="{ background: diagnosisColors[index] }"></i><span>{{ label }}</span>
-                  <b>{{ data.diagnosis[index] }}</b>
-                </button>
-              </div>
-              <BoardChart :options="charts.diagnosis" label="诊断结构立体环形图" @choose="choose" />
-            </div>
-          </BoardPanel>
-
           <BoardPanel class="radar-panel" frame="dv-border-box-13" title="主诉对比雷达"
-            hint="以各性别筛选病例数为分母" symbol="◎">
+            hint="组内占比" symbol="◎">
             <BoardChart :options="charts.radar" label="主诉关键词分性别命中率雷达图" />
           </BoardPanel>
 
           <BoardPanel class="formula-panel" frame="dv-border-box-13" title="方剂构成"
-            hint="矩形面积对应方剂记录数" symbol="▦">
+            symbol="▦">
             <BoardChart :options="charts.formulas" label="方剂构成矩形图" @choose="choose" />
           </BoardPanel>
 
           <BoardPanel class="symptoms-panel" frame="dv-border-box-9" title="主诉热点"
-            hint="按主诉中识别到的关键词计数" symbol="⌁">
+            symbol="⌁">
             <BoardRanks type="symptom" :items="symptomRanks" :ceiling="maxRank(symptomRanks)"
               :active="activeValue('symptom')" @choose="choose" />
-          </BoardPanel>
-
-          <BoardPanel v-for="table in tables" :key="table.key" :class="table.area" frame="dv-border-box-7"
-            :title="table.title" :hint="table.hint" symbol="▦">
-            <div v-if="table.columns.length" class="matrix-scroll">
-              <table class="heat-table" :aria-label="table.title">
-                <thead><tr><th scope="col">{{ table.corner }}</th>
-                  <th v-for="word in table.columns" :key="word" scope="col">{{ word }}</th></tr></thead>
-                <tbody>
-                  <tr v-for="(name, i) in table.rows" :key="name">
-                    <th scope="row">{{ name }}</th>
-                    <td v-for="(cell, j) in table.cells[i]" :key="j" :data-heat="cell.level" :class="heatFocus(table.key,i,table.columns[j])">
-                      <button v-if="cell.count" type="button" :title="cell.tip"
-                        :aria-pressed="isActive(table.key, cell.values)"
-                        @click="select(table.key, cell.values, cell.label)">{{ cell.text }}</button>
-                      <span v-else :title="cell.tip">{{ cell.text }}</span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p v-else class="heat-empty">当前筛选下暂无可展示的记录</p>
-            <div class="heat-legend">
-              <span v-for="(label, i) in table.legend" :key="label"><i :data-heat="heatLevels[i]"></i>{{ label }}</span>
-              <span><i data-heat="missing"></i>无数据 / 不适用</span>
-            </div>
           </BoardPanel>
 
           <dv-border-box-3 class="details-panel board-panel" :color="['#4e80ce', '#77c8f3']">
@@ -139,28 +98,19 @@
           </dv-border-box-3>
 
           <BoardPanel class="syndrome-panel" frame="dv-border-box-9" title="证型频次"
-            hint="按原始证型字段计数" symbol="≡">
+            symbol="≡">
             <BoardRanks type="syndrome" :items="syndromeRanks" :ceiling="maxRank(syndromeRanks)"
               :active="activeValue('syndrome')" @choose="choose" />
           </BoardPanel>
           <BoardPanel class="coverage-panel" frame="dv-border-box-9" title="常见药对"
-            hint="前五味高频药两两组合 · 占当前医案比例" symbol="▤">
+            hint="占所选医案比例" symbol="▤">
             <BoardRanks type="herbs" :items="pairs" :ceiling="maxRank(pairs)"
               @choose="select('herbs', JSON.parse($event.values[0]), $event.label)" />
           </BoardPanel>
 
-          <BoardPanel class="body-panel" frame="dv-border-box-13" title="各年龄段平均身高 / 体重"
-            hint="平均体重和平均身高分别按各自有效记录计算 · 点击年龄段筛选" symbol="▥">
-            <BoardChart :options="charts.body" label="年龄段平均体重柱状与平均身高折线双轴图" @choose="choose" />
-            <div class="age-shortcuts" aria-label="按年龄段筛选">
-              <button v-for="(label, index) in ages" :key="label" type="button" :aria-pressed="isActive('age', [index])"
-                @click="select('age', [index], label + ' 岁')">{{ label }}</button>
-            </div>
-          </BoardPanel>
         </div>
-        <footer>同案共现不代表疗效或用药建议<details><summary>年龄差异怎么算？</summary>年龄差异比较热图中各组与其余已知年龄医案的主诉提及率，双方各至少30条且该组提及至少10条，取最大正差（超过1个百分点）</details></footer>
       </div>
-    </dv-border-box-10>
+    </PageFrame>
     <ChartSelectionAssistant :loading="loading || !data" :get-targets="assistantTargets" @analyze="analyzeChart" />
     <el-dialog :visible.sync="showList" title="当前医案明细" custom-class="course-dialog" append-to-body>
       <CaseList v-if="showList" :scope="selection"/>
@@ -176,20 +126,22 @@ import {freezeDashboardScope, dashboardCharts} from "../utils/tcmAssistantScope.
 import http from "@/api/axios";
 import { observeCases } from "@/api/caseUpdates";
 import Header from "@/components/Header.vue";
+import PageFrame from "@/components/PageFrame.vue";
 import BoardChart from "./tcm/BoardChart.vue";
 import BoardPanel from "./tcm/BoardPanel.vue";
+import BoardMatrix from "./tcm/BoardMatrix.vue";
 import BoardRanks from "./tcm/BoardRanks.vue";
-import { ages, diagnoses, diagnosisColors, chartOptions, flowChoice, percent } from "./tcm/charts";
+import { ages, chartOptions, flowChoice } from "./tcm/charts";
 
 const heatLevels = ["zero", "low", "medium", "high", "peak"];
 const level = (value, limits) => value === 0 ? "zero" :
   heatLevels[1 + limits.filter(limit => value >= limit).length];
 
 export default {
-  components: { ChartSelectionAssistant, CaseList, Header, BoardChart, BoardPanel, BoardRanks },
+  components: { ChartSelectionAssistant, CaseList, Header, PageFrame, BoardChart, BoardPanel, BoardRanks, BoardMatrix },
   data() {
     return {
-      showList:false, selection:null, paging:false, pageError:false, ages, diagnoses, diagnosisColors, heatLevels, sexes: [["", "全部"], ["女", "女性"], ["男", "男性"]],
+      showList:false, selection:null, paging:false, pageError:false, heatLevels, sexes: [["", "全部"], ["女", "女性"], ["男", "男性"]],
       sex: "", active: null, data: null, progress: null, loading: true,
       fullscreen: false, error: "",
     };
@@ -235,23 +187,12 @@ export default {
     },
     symptomRanks() { return this.ranks(this.data.symptoms); },
     syndromeRanks() { return this.ranks(this.data.syndromes); },
-    tables() {
-      const { heat, herbs, ages: ageCounts } = this.data;
+    herbTable() {
+      const { herbs } = this.data;
       const maximum = Math.max(1, ...herbs.counts.flat());
-      return [{
-        key: "ageSymptom", area: "age-heat-panel", title: "年龄段主诉画像", corner: "年龄",
-        hint: "以对应年龄段的筛选病例数为分母", rows: ages, columns: heat.words,
-        legend: ["0%", "<10%", "10–<20%", "20–<40%", "≥40%"],
-        cells: heat.counts.map((row, i) => row.map((count, j) => {
-          const den = ageCounts[i].reduce((sum, value) => sum + value, 0);
-          const label = ages[i] + " 岁 · " + heat.words[j];
-          return { count, label, values: [String(i), heat.words[j]], text: percent(count, den),
-            level: den ? level(count / den, [.1, .2, .4]) : "missing",
-            tip: label + (den ? " · " + count + " / " + den + " 条" : " · 无病例") };
-        })),
-      }, {
-        key: "herbs", area: "herb-panel", title: "中药共现", corner: "药味",
-        hint: "按同一医案的药味共现次数统计", rows: herbs.words, columns: herbs.words,
+      return {
+        key: "herbs", title: "中药共现", corner: "药味",
+        hint: "同案共现次数", rows: herbs.words, columns: herbs.words,
         legend: ["0 次", "低于最高值 25%", "25–<50%", "50–<75%", "≥75%"],
         cells: herbs.counts.map((row, i) => row.map((count, j) => {
           const label = herbs.words[i] + " ＋ " + herbs.words[j];
@@ -259,7 +200,7 @@ export default {
           return { count, label, values: [herbs.words[i], herbs.words[j]], text: count,
             level: level(count / maximum, [.25, .5, .75]), tip: label + " · " + count + " 条" };
         })),
-      }];
+      };
     },
   },
   mounted() {
@@ -285,10 +226,10 @@ export default {
       if (!chart) return;
       const context=JSON.parse(JSON.stringify({...this.assistantScope,chartId,dimension:chart.dimension}));
       if (this.fullscreen) await document.exitFullscreen();
-      try { await startChartAnalysis(context,"请分析当前“"+chart.label+"”图表，说明其数值、单位、分母和证据限制。"); }
+      try { await startChartAnalysis(context, "分析「" + chart.label + "」"); }
       catch(error) { this.$message.error(this.errorMessage(error,"助手暂不可用，请重试")); }
     },
-    percent, flowChoice,
+    flowChoice,
     format(value) { return value.toLocaleString("zh-CN"); },
     ranks(rows) { return rows.map(([label, count]) => ({ key: label, label, count, display: this.format(count) + " 条" })); },
     maxRank(rows) { return rows.length ? Math.max(1, rows[0].count) : 1; },
@@ -312,14 +253,6 @@ export default {
       if (sex === this.sex) return;
       this.sex = sex;
       this.refresh();
-    },
-    heatFocus(key,i,word) {
-      if(key!=="ageSymptom") return "";
-      const selected=this.active && this.active.type===key;
-      const f=selected ? this.active : this.findings.find(item=>item.type===key);
-      if(!f) return "";
-      const row=Number(f.values[0])===i, col=f.values[1]===word;
-      return row && col ? "spot" : selected && (row || col) ? "axis" : "";
     },
     onScroll({target}) {
       if (!this.pageError && target.scrollHeight-target.scrollTop-target.clientHeight < 140) this.moreRecords();
@@ -396,20 +329,21 @@ export default {
 <style scoped src="./tcm/board.css"></style>
 
 <style scoped>
-.insights .detail-scroll {max-height:330px;scrollbar-width:thin;scrollbar-color:#539cd5 #102441}
-.insights .detail-scroll thead th {position:sticky;top:0;background:#163457;z-index:1}
+.insights .detail-scroll {max-height:clamp(228px,27vh,300px);scrollbar-width:thin;scrollbar-color:#539cd5 #102441}
+.insights .detail-scroll thead th {position:sticky;top:0;background:var(--work-raised);z-index:1}
 .insights .detail-scroll th:first-child {width:max(49px,16%)}
-.insights .detail-scroll button {width:100%;padding:6px;color:#89eafa;background:#173759;border:none;cursor:pointer}
+.insights .detail-scroll button {width:100%;padding:6px;color:var(--work-accent);background:var(--work-surface);border:none;cursor:pointer}
 .findings {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px}
-.findings button {text-align:left;padding:9px;background:linear-gradient(125deg,#173c60,#102441);border:1px solid #38638a;border-radius:4px;color:#cbdef4;font-size:12px;cursor:pointer}
+.findings button {text-align:left;padding:9px;background:var(--work-raised);border:1px solid var(--work-line);border-radius:4px;color:var(--work-text);font-size:12px;cursor:pointer;box-shadow:var(--work-glint)}
 .findings button:hover {border-color:#69edff}
-.findings strong {display:block;color:#68ece0;font-size:clamp(15px,1.35vw,25px);margin:4px 0}
+.findings strong {display:block;color:var(--work-accent);font-size:clamp(15px,1.35vw,25px);margin:4px 0}
 .insights .coverage-panel ::v-deep .ranks button {grid-template-columns: minmax(6em,auto) 1fr auto}
 @media(max-width:560px){.findings{grid-template-columns:1fr}.insights .flow-panel{min-height:800px}}
 
 .insights ::v-deep .panel-content header>span,.record-list{display:none}
-.insights .toolbar {position:sticky;top:0;z-index:12;background:#0c203dee}
-.insights .filter-group button[aria-pressed=true],.insights .active-filter,.findings button[aria-pressed=true]{background:#19618a;color:white;border-color:#60def5}
+.insights .toolbar {position:sticky;top:0;z-index:12;background:#173b60f5}
+.insights .filter-group button[aria-pressed=true],.insights .active-filter{background:var(--work-accent);color:#102e50;border-color:var(--work-accent)}
+.findings button[aria-pressed=true]{background:#236080;border-color:var(--work-accent)}
 .findings button{display:flex;flex-direction:column;align-items:stretch;gap:3px}
 .findings strong{font-size:clamp(16px,1.4vw,24px)}
 .findings small{margin-top:auto;padding-top:5px;color:#88d9ff}
@@ -421,8 +355,6 @@ export default {
 .link-list>*{width:100%;display:grid;grid-template-columns:1.3fr 1.6fr 1fr 1fr;text-align:left;color:#b5d4ed;padding:5px;font-size:12px}
 .link-list button{border:0;border-top:1px solid #305174;background:transparent;color:#edf6ff;cursor:pointer;overflow-wrap:anywhere}
 .record-list b{color:#80dfed}
-.insights .spot{outline:2px solid #fff;outline-offset:-2px}
-.insights .axis{outline:1px solid #61accf;outline-offset:-1px}
 .insights .details-panel summary{list-style:none;position:relative;padding-right:16px}
 .insights .details-panel summary::-webkit-details-marker{display:none}
 .insights .details-panel summary:after{content:"";position:absolute;right:3px;top:7px;width:6px;height:6px;border:solid #83cdee;border-width:0 2px 2px 0;transform:rotate(45deg)}
@@ -430,6 +362,8 @@ export default {
 .insights .details-panel summary small,.record-list span{display:block;color:#bfd5eb;margin-top:3px;font-weight:400}
 .insights .detail-scroll{container-type:inline-size}
 .insights .details-panel > .border-box-content > details{padding-inline:23px}
+.insights .details-panel > .border-box-content > details > summary{font-size:clamp(17px,1.18vw,22px);border-bottom:1px solid var(--work-line);margin-bottom:6px}
+.insights .details-panel > .border-box-content > details > summary small{display:inline-block;margin-left:8px}
 .record-list details{padding:5px 2px;border-bottom:1px solid #325273;font-size:12px;overflow-wrap:anywhere}
 .insights .detail-scroll tbody th{white-space:nowrap}
 @media(max-width:480px){.record-list{display:block}.record-list+table{display:none}}
@@ -441,15 +375,12 @@ export default {
 .insights ::v-deep .panel-content header{flex:none}
 .insights ::v-deep .panel-content h2{font-size:clamp(17px,1.18vw,22px)}
 .insights ::v-deep .panel-content header p,.insights .flow-content p,.insights .findings small,.insights .compare{font-size:var(--caption)}
-.insights .findings button,.insights .link-list>*,.insights .details-panel summary,.insights .diagnosis-keys button{font-size:var(--reading)}
+.insights .findings button,.insights .link-list>*,.insights .details-panel summary{font-size:var(--reading)}
 .insights .detail-scroll table,.insights .details-panel small{font-size:var(--caption)}
 .insights .detail-scroll th:first-child{width:max(4.5em,16%)}
-.insights .age-panel .chart-root,.insights .formula-panel .chart-root,.insights .radar-panel .chart-root{
+.insights .formula-panel .chart-root,.insights .radar-panel .chart-root{
   flex:1 0 210px;contain:size
 }
-.insights .diagnosis-layout{flex:1;align-items:center}
-.insights .diagnosis-layout .chart-root{height:100%;min-height:172px;contain:size;margin:0}
-.insights .diagnosis-keys button{min-height:40px}
 .insights ::v-deep .ranks{display:flex;flex-direction:column;flex:1}
 .insights ::v-deep .ranks button{flex:1;min-height:38px;max-height:62px;font-size:var(--reading)}
 .insights ::v-deep .ranks strong{font-size:var(--caption)}
@@ -459,11 +390,49 @@ export default {
 .insights .heat-table td,.insights .heat-table button{min-height:34px;height:100%}
 .insights .heat-table td{height:auto}
 .insights .heat-table th{height:32px}
-@media(min-width:1081px) and (max-width:1350px){
-  .insights .diagnosis-layout{grid-template-columns:1fr;grid-template-rows:1fr auto}
-  .insights .diagnosis-layout .chart-root{order:-1;min-height:130px}
-  .insights .diagnosis-keys{display:block;margin:0}
-  .insights .diagnosis-keys button{min-height:25px}
+@media(min-width:1081px) and (min-height:640px) {
+  .board-shell {height:calc(100dvh - 60px);display:flex;flex-direction:column}
+  .tcm-home:fullscreen .board-shell {height:calc(100dvh - 32px)}
+  .board-grid {flex:1;min-height:0;grid-template-rows:repeat(3,minmax(0,1fr));gap:var(--gap)}
+  .insights {--gap:clamp(6px,1vh,12px);--pad:clamp(10px,1.45vh,16px)}
+  .insights ::v-deep .panel-content {padding:var(--pad)}
+  .insights ::v-deep .panel-content header {align-items:center;padding:4px 7px}
+  .insights ::v-deep .panel-content header div {display:flex;align-items:baseline;gap:8px}
+  .insights ::v-deep .panel-content h2,.insights .details-panel > .border-box-content > details > summary {font-size:clamp(15px,1.9vh,21px)}
+  .insights ::v-deep .ranks {min-height:0;margin-top:4px}
+  .insights ::v-deep .ranks button {min-height:0;padding:0}
+  .insights .formula-panel .chart-root,.insights .radar-panel .chart-root {flex:1;min-height:0}
+  .insights .details-panel > .border-box-content > details {height:100%;padding:var(--pad) 18px 16px}
+  .insights .details-panel > .border-box-content > details {position:relative}
+  .insights .detail-scroll {position:absolute;inset:calc(var(--pad) + 38px) 18px 16px;max-height:none;overscroll-behavior:contain}
+  .insights .coverage-panel ::v-deep .ranks {padding-right:20px}
+  .insights .details-panel summary small {white-space:nowrap}
+  .insights .flow-content {padding:var(--pad);gap:0}
+  .insights .flow-chart {min-height:0;flex:1;contain:size;margin:0}
+  .insights .flow-content header {margin-top:var(--gap);padding:0 0 4px}
+  .insights .flow-content h2 {font-size:clamp(16px,2.15vh,24px)}
+  .insights .flow-head {padding-top:3px}
+  .insights .link-list>* {min-height:0;padding:2px 4px;font-size:var(--caption)}
+  .insights .herb-panel {height:calc((100% - var(--pad) - 2 * var(--gap)) / 3);display:flex;flex-direction:column;margin-top:var(--gap)}
+  .insights .herb-panel header {margin-top:0}
+  .insights .findings button {padding:clamp(4px,.7vh,9px) 8px;gap:1px;font-size:var(--caption)}
+  .insights .findings strong {font-size:clamp(16px,2.15vh,24px);margin:1px 0}
+  .insights .findings small {padding-top:2px}
 }
-@media(max-width:560px){.insights .flow-panel{min-height:0}.insights .heat-table{border-spacing:3px}}
+@media(min-width:1081px) and (min-height:640px) and (max-height:800px) {
+  .insights .toolbar {padding:3px 0 5px}
+  .insights .findings small {display:none}
+  .insights .radar-panel .chart-root {margin-top:2px}
+  .insights .herb-panel {min-height:162px}
+  .insights .findings button {font-size:12px}
+  .insights .details-panel > .border-box-content > details > summary small {font-size:11px}
+  .insights .link-list>* {padding:1px 4px}
+  .insights .compare {grid-template-columns:4.5em 1fr 4em}
+}
+@media(min-width:1081px) and (min-height:640px) and (max-height:700px) {
+  .insights .findings button {padding:3px 5px}
+  .insights .flow-head {display:none}
+  .insights .flow-content header {padding-bottom:2px}
+}
+@media(max-width:560px){.insights .flow-panel{min-height:0}}
 </style>

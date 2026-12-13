@@ -25,7 +25,6 @@
         <strong>演示数据 · 本地说明</strong
         ><EvidenceCard
           :evidence="state.demoEvidence"
-          @navigate="navigateDemo"
         />
       </div>
       <AssistantPanel v-else compact />
@@ -109,15 +108,6 @@ export default {
     openFullPage() {
       this.close();
       this.$router.push("/ai-chat").catch(() => {});
-    },
-    navigateDemo(action) {
-      this.close();
-      this.$router
-        .push({
-          path: "/change-trace",
-          query: { ...action.query, sandbox: "1" },
-        })
-        .catch(() => {});
     },
   },
 };

@@ -1,12 +1,13 @@
 <template>
-  <div id="app">
+  <div id="app" :class="{ 'workspace-app': !isHome }">
     <StarryBackground />
-    <Header v-if="$route.name !== 'Index'" />
     <div id="main">
-      <!-- 原先是 0.5s 缩小 + 0.5s 放大的 out-in 过渡，切页要等 1 秒，容易让人以为没点中而再点一次 -->
-      <transition name="page" mode="out-in">
-        <router-view></router-view>
-      </transition>
+      <component :is="isHome ? 'div' : 'PageFrame'" :class="{ 'page-frame-fill': !isHome }" v-bind="isHome ? {} : { workspace: true }">
+        <Header v-if="!isHome" compact />
+        <transition name="page" mode="out-in">
+          <router-view />
+        </transition>
+      </component>
     </div>
     <AssistantWindow />
   </div>
@@ -15,13 +16,21 @@
 <script>
 import StarryBackground from "@/components/StarryBackground.vue";
 import Header from "@/components/Header.vue";
+import PageFrame from "@/components/PageFrame.vue";
 import AssistantWindow from "@/components/assistant/AssistantDrawer.vue";
 import "@/views/AiChatModern.css";
+import "@/views/workspace.css";
 export default {
   components: {
     AssistantWindow,
     StarryBackground,
     Header,
+    PageFrame,
+  },
+  computed: {
+    isHome() {
+      return this.$route.name === "Index";
+    },
   },
 };
 </script>
@@ -32,6 +41,20 @@ export default {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+}
+#main > .page-frame-fill {
+  --page-frame-bottom-space: 34px;
+  min-height: calc(100vh - 28px);
+}
+@media (max-width: 560px) {
+  #main > .page-frame-fill {
+    --page-frame-bottom-space: 26px;
+  }
+}
+@media (min-width: 961px) {
+  #main > .page-frame-fill {
+    --page-frame-vertical-space: 112px;
+  }
 }
 .page-enter-active,
 .page-leave-active {

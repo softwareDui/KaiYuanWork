@@ -199,7 +199,16 @@ export default {
   padding: 0 0 9px;
 
   .header-nav-item {
+    color: var(--work-muted);
     padding-inline: clamp(8px, 1vw, 16px);
+  }
+  .header-nav-item.active {
+    background: #245580;
+    color: var(--work-text);
+    border-color: var(--work-line);
+  }
+  #header-time {
+    color: var(--work-muted);
   }
 }
 

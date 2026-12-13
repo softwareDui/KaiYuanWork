@@ -14,7 +14,7 @@
           :value="value.content"
           rows="4"
           maxlength="5000"
-          placeholder="支持插入变量，生成报告时替换为实际数值"
+          placeholder="段落正文"
           @input="set('content', $event.target.value)"
         ></textarea>
       </label>
@@ -97,7 +97,6 @@
           <option v-for="(age, i) in ages" :key="age" :value="i">{{ age }}</option>
         </select>
       </div>
-      <p class="rp-hint rp-field--wide">两组都在报告的医案范围内再细分；组内占比以各组医案数为分母，差值为 A 减 B。</p>
     </template>
 
     <!-- 跨版本 -->
@@ -109,9 +108,6 @@
       </select>
     </label>
 
-    <p v-if="!compact && value.type === 'trend'" class="rp-hint rp-field--wide">
-      按采集批次统计报告范围内的新增与累计医案数，无需配置。
-    </p>
   </div>
 </template>
 

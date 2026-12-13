@@ -1,4 +1,4 @@
-<template><AssistantPanel :compact="!!scope" :scope="scope" /></template>
+<template><AssistantPanel :class="{ 'assistant-page': !scope }" :compact="!!scope" :scope="scope" /></template>
 <script>
 import AssistantPanel from "../components/assistant/AssistantPanel.vue";
 import "./AiChatModern.css";

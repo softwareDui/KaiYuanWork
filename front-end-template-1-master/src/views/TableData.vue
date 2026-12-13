@@ -3,24 +3,16 @@
     <!-- 顶部 Hero 状态条 -->
     <header class="tm-hero">
       <div class="tm-hero-left">
-        <span class="tm-hero-eyebrow">TCM CASE INGESTION & GOVERNANCE</span>
         <div class="tm-hero-title-row">
-          <h2>医案管理与入库中心</h2>
+          <h2>医案管理</h2>
           <span v-if="state" class="hero-version-badge" :class="{ 'is-pinned': isPinned }">
             {{ versionBadgeText }}
           </span>
         </div>
-        <p class="tm-hero-sub">
-          基于本地校验数据包按批次事务入库，提供字段质量诊断、多条件组合检索、数据演示、多格式导出与不可变版本溯源
-        </p>
       </div>
 
       <div class="tm-hero-actions" v-if="state">
-        <span class="hero-status-pill" :class="state.online ? 'is-online' : 'is-offline'">
-          <i></i>
-          {{ state.online ? "调度器在线" : "调度器离线" }} ·
-          {{ state.enabled ? "自动采集已开启" : "自动采集已暂停" }}
-        </span>
+        <span v-if="!state.online" class="hero-status-pill is-offline">自动采集不可用</span>
         <button
           v-if="isPinned"
           type="button"
@@ -48,7 +40,7 @@
       </div>
     </header>
 
-    <!-- 1. 顶部 KPI 统计 + 11 维字段完整性与缺失率诊断 -->
+    <!-- 1. 顶部统计、采集与导出、版本管理、字段质量诊断 -->
     <QualityOverview
       :state="state"
       :overview="overview"
@@ -56,7 +48,37 @@
       :active-missing-field="(scope.filters && scope.filters.missingField) || ''"
       :active-version-label="versionBadgeText"
       @filter-missing="filterByMissing"
-    />
+    >
+      <div class="tm-collection-row">
+        <CollectionHub
+          :state="state"
+          :busy="busy"
+          :interval-busy="intervalBusy"
+          :error="error"
+          :pending-request="pending || ''"
+          @toggle-auto="toggle"
+          @update-interval="updateInterval"
+          @collect-now="run"
+          @refresh="refresh(true)"
+        />
+        <ExportPanel
+          :request-scope="lastQueryRequest"
+          :filtered-total="lastQueryTotal"
+          :version-total="overview ? overview.total : state ? state.total : 0"
+          :latest-version-id="state ? state.versionId : null"
+        />
+      </div>
+      <VersionTimeline
+        :versions="versions"
+        :active-version-id="effectiveVersionId"
+        :active-after-version-id="scope.afterVersionId || null"
+        :latest-version-id="state ? state.versionId : null"
+        :is-pinned="isPinned"
+        @select-version="selectVersion"
+        @view-batch-added="viewBatchAdded"
+        @reset-latest="resetToLatest"
+      />
+    </QualityOverview>
 
     <!-- 2. 多条件检索、保存方案、自动滚动演示、详情弹窗 -->
     <div ref="explorerAnchor">
@@ -69,39 +91,6 @@
         @queried="onExplorerQueried"
       />
     </div>
-
-    <!-- 3. 采集任务控制台 + 多格式数据导出（双栏并排） -->
-    <div class="tm-two-col">
-      <CollectionHub
-        :state="state"
-        :busy="busy"
-        :interval-busy="intervalBusy"
-        :error="error"
-        :pending-request="pending || ''"
-        @toggle-auto="toggle"
-        @update-interval="updateInterval"
-        @collect-now="run"
-        @refresh="refresh(true)"
-      />
-      <ExportPanel
-        :request-scope="lastQueryRequest"
-        :filtered-total="lastQueryTotal"
-        :version-total="overview ? overview.total : state ? state.total : 0"
-        :latest-version-id="state ? state.versionId : null"
-      />
-    </div>
-
-    <!-- 4. 采集批次增长趋势与版本时间轴 -->
-    <VersionTimeline
-      :versions="versions"
-      :active-version-id="effectiveVersionId"
-      :active-after-version-id="scope.afterVersionId || null"
-      :latest-version-id="state ? state.versionId : null"
-      :is-pinned="isPinned"
-      @select-version="selectVersion"
-      @view-batch-added="viewBatchAdded"
-      @reset-latest="resetToLatest"
-    />
   </main>
 </template>
 
@@ -367,6 +356,19 @@ export default {
   gap: 20px;
 }
 
+.tm-collection-row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+@media (max-width: 1080px) {
+  .tm-collection-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .tm-hero {
   position: relative;
   overflow: hidden;
@@ -473,12 +475,6 @@ export default {
   box-shadow: 0 0 8px rgba(252, 211, 77, 0.6);
 }
 
-.tm-two-col {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: 18px;
-  align-items: stretch;
-}
 
 /* 统一亮色按钮体系（透传至子组件） */
 .tcm-manage ::v-deep .tm-btn {
@@ -562,11 +558,6 @@ export default {
   outline-offset: 2px;
 }
 
-@media (max-width: 1080px) {
-  .tm-two-col {
-    grid-template-columns: 1fr;
-  }
-}
 
 @media (max-width: 640px) {
   .tcm-manage {

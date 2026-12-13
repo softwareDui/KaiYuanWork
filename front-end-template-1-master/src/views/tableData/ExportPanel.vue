@@ -2,9 +2,7 @@
   <section class="tm-card tm-export-card" aria-label="多格式数据导出与入库说明">
     <div class="export-head">
       <div>
-        <span class="eyebrow-tag">DATA EXCHANGE</span>
         <h3 class="panel-title">数据导出与格式转换</h3>
-        <p class="panel-sub">支持基于不可变版本导出全部或当前筛选范围医案，自动执行公式注入防护与隐私字段脱敏</p>
       </div>
     </div>
 
@@ -44,7 +42,6 @@
         >
           <span class="format-ext">{{ fmt.badge }}</span>
           <span class="format-name">{{ fmt.title }}</span>
-          <small>{{ fmt.desc }}</small>
         </button>
       </div>
     </div>
@@ -66,16 +63,9 @@
     </div>
 
     <p v-if="selectedFormat === 'xlsx' && targetCount > 50000" class="export-warn">
-      提示：Excel 单次最多导出 50,000 条记录，当前匹配数超出上限，请缩小筛选范围或改用 CSV 格式。
+      超过 Excel 的 50,000 条上限。请缩小范围或导出 CSV。
     </p>
 
-    <!-- 标准化入库说明（替代旧版手工导入） -->
-    <div class="ingestion-note">
-      <div class="note-title">标准化批次入库机制说明</div>
-      <p>
-        当前系统对接经过 SHA-256 与行数校验的标准化中医医案数据包，按批次顺序事务入库并生成不可变版本（<code>batch_id</code>），取代旧版任意文件覆盖导入与全库回滚，以确保统计口径、对比分析与历史报告可 100% 复现。
-      </p>
-    </div>
   </section>
 </template>
 
@@ -97,9 +87,9 @@ export default {
       selectedFormat: "csv",
       exporting: false,
       formats: [
-        { value: "csv", badge: "CSV", title: "CSV 表格", desc: "流式导出 · 支持百万行级" },
-        { value: "xlsx", badge: "XLSX", title: "Excel 工作簿", desc: "带表头样式 · 上限 5 万条" },
-        { value: "json", badge: "JSON", title: "结构化 JSON", desc: "UTF-8 缩进 · 便于二次分析" },
+        { value: "csv", badge: "CSV", title: "CSV 表格" },
+        { value: "xlsx", badge: "XLSX", title: "Excel 工作簿" },
+        { value: "json", badge: "JSON", title: "JSON 数据" },
       ],
     };
   },
