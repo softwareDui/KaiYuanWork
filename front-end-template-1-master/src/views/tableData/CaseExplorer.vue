@@ -1,5 +1,5 @@
 <template>
-  <section class="tm-card tm-explorer" aria-label="多条件医案检索与数据演示">
+  <section class="ui-card tm-explorer" aria-label="多条件医案检索与数据演示">
     <!-- 顶部栏 -->
     <div class="explorer-head">
       <div>
@@ -236,9 +236,7 @@
                 </button>
               </td>
               <td>
-                <span v-if="r.sex" :class="['sex-tag', r.sex === '女' ? 'sex-f' : 'sex-m']">
-                  {{ r.sex }}
-                </span>
+                <span v-if="r.sex" class="sex-text">{{ r.sex }}</span>
                 <span v-else class="muted-dash">—</span>
               </td>
               <td class="num-cell">{{ r.age == null ? "—" : r.age + " 岁" }}</td>
@@ -254,7 +252,7 @@
                 </div>
               </td>
               <td>
-                <span v-if="r.syndrome" class="text-cell">{{ r.syndrome }}</span>
+                <span v-if="r.syndrome" class="ui-badge syn"><i class="ui-sw round" :style="{ '--c': synVar(r.syndrome) }"></i>{{ r.syndrome }}</span>
                 <span v-else class="muted-dash">未记录</span>
               </td>
               <td>
@@ -267,8 +265,8 @@
               </td>
               <td class="time-cell">
                 <div class="time-cell-content">
-                  <span class="batch-pill">V{{ r.versionId }}</span>
-                  <span>{{ formatTime(r.collectedAt) }}</span>
+                  <span class="ui-badge">V{{ r.versionId }}</span>
+                  <span class="ui-mono">{{ formatTime(r.collectedAt) }}</span>
                 </div>
               </td>
             </tr>
@@ -410,6 +408,7 @@
 
 <script>
 import { get, post, download, errorText } from "../../api/tcm";
+import { syndromeVar } from "@/theme/syndrome";
 import Assistant from "../AiChat.vue";
 import { AGES, ALL_FIELD_META, COMBINABLE_LABELS, FIELD_LABEL_MAP, describeScope, formatTime } from "./meta";
 
@@ -518,6 +517,9 @@ export default {
     Object.values(this.suggestTimers).forEach((t) => clearTimeout(t));
   },
   methods: {
+    synVar(name) {
+      return syndromeVar(name);
+    },
     formatTime,
     formatNum(n) {
       if (n === null || n === undefined) return "—";
@@ -744,14 +746,9 @@ export default {
 
 <style scoped>
 .tm-explorer {
-  background: linear-gradient(155deg, rgba(23, 62, 110, 0.92), rgba(14, 41, 78, 0.96));
-  border: 1px solid rgba(104, 188, 255, 0.42);
-  border-radius: 14px;
-  padding: 20px 22px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-shadow: 0 10px 24px rgba(5, 18, 42, 0.28), inset 0 1px 0 rgba(186, 236, 255, 0.28);
 }
 
 .explorer-head {
@@ -766,22 +763,23 @@ export default {
   display: inline-block;
   font-size: 11px;
   letter-spacing: 0.14em;
-  color: #7ef7e6;
+  color: var(--accent-text);
   font-weight: 700;
   margin-bottom: 5px;
 }
 
 .panel-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: #ffffff;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--text);
 }
 
 .panel-sub {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #bdd7f2;
+  color: var(--text2);
 }
 
 .explorer-head-actions {
@@ -792,8 +790,8 @@ export default {
 }
 
 .filter-panel {
-  background: linear-gradient(160deg, rgba(24, 66, 116, 0.88), rgba(16, 48, 88, 0.92));
-  border: 1px solid rgba(104, 182, 250, 0.38);
+  background: var(--inset);
+  border: 1px solid var(--line);
   border-radius: 12px;
   padding: 15px 17px;
   display: flex;
@@ -817,7 +815,7 @@ export default {
 
 .field-label {
   font-size: 12px;
-  color: #cce3fb;
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -833,8 +831,8 @@ export default {
   display: inline-flex;
   padding: 3px;
   border-radius: 8px;
-  background: rgba(16, 45, 82, 0.92);
-  border: 1px solid rgba(104, 178, 246, 0.48);
+  background: var(--inset);
+  border: 1px solid var(--line2);
   gap: 2px;
 }
 
@@ -843,20 +841,21 @@ export default {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: #c5def7;
+  color: var(--text2);
   font-size: 13px;
   cursor: pointer;
   transition: all 0.16s ease;
 }
 
 .seg-btn:hover {
-  color: #ffffff;
+  color: var(--text);
 }
 
 .seg-btn.active {
-  background: linear-gradient(120deg, #38bdf8, #5eead4);
-  color: #06253b;
-  font-weight: 700;
+  background: var(--seg-on);
+  box-shadow: var(--seg-sh);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .filter-btns {
@@ -876,8 +875,8 @@ export default {
   padding: 0 5px;
   margin-left: 5px;
   border-radius: 999px;
-  background: #67f3dc;
-  color: #06253b;
+  background: var(--accent);
+  color: var(--ink);
   font-size: 11px;
   font-weight: 700;
 }
@@ -887,7 +886,7 @@ export default {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   padding-top: 10px;
-  border-top: 1px dashed rgba(110, 188, 255, 0.35);
+  border-top: 1px dashed var(--line);
 }
 
 .tm-input {
@@ -896,9 +895,9 @@ export default {
   height: 36px;
   padding: 6px 11px;
   border-radius: 8px;
-  border: 1px solid rgba(108, 182, 248, 0.52);
-  background: rgba(18, 52, 94, 0.92);
-  color: #ffffff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   font-size: 13.5px;
   color-scheme: dark;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
@@ -906,12 +905,12 @@ export default {
 
 .tm-input:focus {
   outline: none;
-  border-color: #67f3dc;
-  box-shadow: 0 0 0 2px rgba(103, 243, 220, 0.18);
+  border-color: var(--accent);
+  box-shadow: none;
 }
 
 .tm-input::placeholder {
-  color: #9ec0e2;
+  color: var(--muted);
 }
 
 .tm-input-sm {
@@ -935,7 +934,7 @@ export default {
   gap: 10px;
   flex-wrap: wrap;
   padding-top: 8px;
-  border-top: 1px solid rgba(104, 178, 246, 0.25);
+  border-top: 1px solid var(--line);
 }
 
 .preset-list {
@@ -947,48 +946,48 @@ export default {
 
 .preset-caption {
   font-size: 12px;
-  color: #b5d2ef;
+  color: var(--text2);
 }
 
 .preset-empty {
   font-size: 12px;
-  color: #9bbde0;
+  color: var(--muted);
 }
 
 .preset-chip {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
-  background: rgba(34, 80, 134, 0.9);
-  border: 1px solid rgba(125, 211, 252, 0.45);
+  background: var(--inset);
+  border: 1px solid var(--line2);
   overflow: hidden;
 }
 
 .preset-apply {
   border: none;
   background: transparent;
-  color: #e6f3ff;
+  color: var(--text);
   font-size: 12px;
   padding: 3px 9px;
   cursor: pointer;
 }
 
 .preset-apply:hover {
-  color: #7ef7e6;
+  color: var(--accent-text);
 }
 
 .preset-del {
   border: none;
-  border-left: 1px solid rgba(125, 211, 252, 0.28);
+  border-left: 1px solid var(--line);
   background: transparent;
-  color: #b5d2ef;
+  color: var(--text2);
   font-size: 13px;
   padding: 2px 7px;
   cursor: pointer;
 }
 
 .preset-del:hover {
-  color: #fca5a5;
+  color: var(--bad);
 }
 
 .preset-save {
@@ -1014,12 +1013,12 @@ export default {
 
 .result-meta {
   font-size: 13.5px;
-  color: #cde3fa;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .result-meta b {
-  color: #7ef7e6;
+  color: var(--accent-text);
 }
 
 .filter-chip {
@@ -1028,9 +1027,9 @@ export default {
   gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(94, 234, 212, 0.2);
-  border: 1px solid rgba(110, 247, 224, 0.48);
-  color: #ccfbf1;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--text);
   font-size: 12px;
 }
 
@@ -1047,7 +1046,7 @@ export default {
 .clear-all-link {
   border: none;
   background: transparent;
-  color: #bae6fd;
+  color: var(--text);
   font-size: 12.5px;
   cursor: pointer;
   text-decoration: underline;
@@ -1058,13 +1057,13 @@ export default {
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
-  color: #cbe3fa;
+  color: var(--text);
 }
 
 .table-state {
   padding: 28px 16px;
   text-align: center;
-  color: #bdd7f2;
+  color: var(--text2);
   font-size: 14px;
   display: flex;
   align-items: center;
@@ -1073,16 +1072,14 @@ export default {
 }
 
 .table-state.is-error {
-  color: #fecaca;
+  color: var(--bad);
 }
 
 .table-scroll {
   overflow: auto;
   max-height: 540px;
-  border: 1px solid rgba(104, 182, 250, 0.42);
+  border: 1px solid var(--line);
   border-radius: 11px;
-  background: rgba(16, 46, 86, 0.86);
-  box-shadow: inset 0 1px 0 rgba(186, 236, 255, 0.16);
 }
 
 .case-table {
@@ -1091,7 +1088,7 @@ export default {
   border-collapse: separate;
   border-spacing: 0;
   text-align: left;
-  font-size: 13.5px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1099,20 +1096,21 @@ export default {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: linear-gradient(180deg, #245c9b, #1c4a80);
-  color: #ffffff;
-  font-weight: 650;
-  font-size: 13px;
-  padding: 12px 12px;
-  border-bottom: 1px solid rgba(114, 204, 255, 0.55);
+  background: var(--thead);
+  backdrop-filter: blur(12px);
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line2);
   white-space: nowrap;
 }
 
 .case-table tbody td {
   padding: 10px 12px;
-  border-bottom: 1px solid rgba(78, 134, 194, 0.34);
+  border-bottom: 1px solid var(--line);
   vertical-align: middle;
-  color: #f0f7ff;
+  color: var(--text2);
 }
 
 .clickable-row {
@@ -1120,54 +1118,35 @@ export default {
   transition: background 0.14s ease;
 }
 
-.clickable-row:nth-child(even) td {
-  background: rgba(24, 62, 108, 0.52);
+.clickable-row:hover td {
+  background: var(--row-h);
 }
 
-.clickable-row:hover td {
-  background: rgba(39, 94, 154, 0.65);
+.clickable-row:hover td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .id-link {
-  border: 1px solid rgba(110, 247, 224, 0.36);
-  background: rgba(94, 234, 212, 0.18);
-  color: #8bf7e6;
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
-  font-weight: 650;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 2px 0;
+  font: 500 12.5px var(--mono);
   cursor: pointer;
 }
 
 .id-link:hover {
-  background: #67f3dc;
-  color: #06253b;
+  color: var(--accent-text);
+  text-decoration: underline;
 }
 
-.sex-tag {
-  display: inline-block;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.sex-f {
-  background: rgba(244, 114, 182, 0.24);
-  color: #fbcfe8;
-  border: 1px solid rgba(244, 114, 182, 0.42);
-}
-
-.sex-m {
-  background: rgba(96, 165, 250, 0.25);
-  color: #dbeafe;
-  border: 1px solid rgba(147, 197, 253, 0.45);
+.sex-text {
+  color: var(--text2);
 }
 
 .num-cell {
   white-space: nowrap;
-  color: #f4f9ff;
+  color: var(--text);
 }
 
 .chief-cell {
@@ -1182,7 +1161,8 @@ export default {
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 1.45;
-  color: #ffffff;
+  color: var(--text);
+  font-size: 13.5px;
 }
 
 .sym-tags {
@@ -1193,16 +1173,16 @@ export default {
 
 .sym-tag {
   padding: 1px 7px;
-  border-radius: 4px;
-  background: rgba(56, 189, 248, 0.22);
-  border: 1px solid rgba(125, 211, 252, 0.32);
-  color: #bae6fd;
+  border-radius: 999px;
+  background: var(--chip);
+  border: 1px solid var(--line);
+  color: var(--text2);
   font-size: 11px;
 }
 
 .sym-more {
   font-size: 11px;
-  color: #b5d2ef;
+  color: var(--text2);
 }
 
 .text-cell {
@@ -1211,17 +1191,17 @@ export default {
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 1.45;
-  color: #eaf4ff;
+  color: var(--text);
 }
 
 .muted-dash {
-  color: #93b7db;
+  color: var(--muted);
   font-size: 12.5px;
 }
 
 .time-cell {
   font-size: 12px;
-  color: #c5dff7;
+  color: var(--text2);
   white-space: nowrap;
 }
 
@@ -1232,19 +1212,10 @@ export default {
   gap: 3px;
 }
 
-.batch-pill {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(96, 165, 250, 0.25);
-  color: #dbeafe;
-  font-size: 11px;
-  font-weight: 650;
-}
-
 .table-empty {
   padding: 36px 12px;
   text-align: center;
-  color: #bdd7f2;
+  color: var(--text2);
   margin: 0;
 }
 
@@ -1258,12 +1229,12 @@ export default {
 
 .pager-info {
   font-size: 13px;
-  color: #cbe3fa;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .pager-info b {
-  color: #ffffff;
+  color: var(--text);
 }
 
 .pager-controls {
@@ -1278,7 +1249,7 @@ export default {
   align-items: center;
   gap: 5px;
   font-size: 12.5px;
-  color: #cbe3fa;
+  color: var(--text);
 }
 
 .jump-input {
@@ -1288,7 +1259,7 @@ export default {
 
 /* 详情弹窗样式 */
 .detail-modal {
-  color: #f0f7ff;
+  color: var(--text);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1301,7 +1272,7 @@ export default {
   gap: 10px;
   flex-wrap: wrap;
   padding-bottom: 10px;
-  border-bottom: 1px solid rgba(104, 182, 250, 0.36);
+  border-bottom: 1px solid var(--line);
 }
 
 .detail-id-row {
@@ -1314,15 +1285,15 @@ export default {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 15px;
   font-weight: 700;
-  color: #7ef7e6;
+  color: var(--accent-text);
 }
 
 .detail-copy-btn {
   padding: 4px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(125, 211, 252, 0.55);
-  background: rgba(28, 72, 124, 0.9);
-  color: #eff7ff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -1330,13 +1301,13 @@ export default {
 }
 
 .detail-copy-btn:hover {
-  border-color: #7ef7e6;
-  color: #7ef7e6;
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 
 .detail-time {
   font-size: 12.5px;
-  color: #bdd7f2;
+  color: var(--text2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1347,8 +1318,8 @@ export default {
 }
 
 .detail-stat {
-  background: rgba(24, 62, 110, 0.85);
-  border: 1px solid rgba(104, 182, 250, 0.38);
+  background: var(--inset);
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 10px 12px;
   display: flex;
@@ -1358,12 +1329,12 @@ export default {
 
 .detail-stat span {
   font-size: 12px;
-  color: #b5d2ef;
+  color: var(--text2);
 }
 
 .detail-stat b {
   font-size: 18px;
-  color: #ffffff;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1380,8 +1351,8 @@ export default {
 }
 
 .detail-block {
-  background: rgba(22, 56, 100, 0.82);
-  border: 1px solid rgba(104, 178, 246, 0.36);
+  background: var(--inset);
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px 14px;
 }
@@ -1389,7 +1360,7 @@ export default {
 .detail-block-title {
   font-size: 12.5px;
   font-weight: 650;
-  color: #93c5fd;
+  color: var(--accent-text);
   margin-bottom: 6px;
 }
 
@@ -1397,7 +1368,7 @@ export default {
   margin: 0 0 4px;
   font-size: 13.5px;
   line-height: 1.65;
-  color: #f4f9ff;
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 
@@ -1419,21 +1390,21 @@ export default {
 }
 
 .tag-teal {
-  background: rgba(94, 234, 212, 0.2);
-  border: 1px solid rgba(110, 247, 224, 0.45);
-  color: #a7f3d0;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--ok);
 }
 
 .tag-blue {
-  background: rgba(96, 165, 250, 0.22);
-  border: 1px solid rgba(147, 197, 253, 0.45);
-  color: #dbeafe;
+  background: var(--info-soft);
+  border: 1px solid var(--line2);
+  color: var(--text);
 }
 
 .detail-disclaimer {
   margin: 0;
   font-size: 12px;
-  color: #b5d2ef;
+  color: var(--text2);
 }
 
 @media (max-width: 960px) {

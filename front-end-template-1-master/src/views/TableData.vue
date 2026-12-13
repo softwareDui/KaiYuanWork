@@ -1,44 +1,19 @@
 <template>
   <main class="tcm-manage">
-    <!-- 顶部 Hero 状态条 -->
-    <header class="tm-hero">
-      <div class="tm-hero-left">
-        <div class="tm-hero-title-row">
-          <h2>医案管理</h2>
-          <span v-if="state" class="hero-version-badge" :class="{ 'is-pinned': isPinned }">
-            {{ versionBadgeText }}
-          </span>
-        </div>
+    <div class="ui-ph">
+      <div>
+        <div class="ui-crumb"><b>03</b> / CASE MANAGEMENT</div>
+        <h1>医案管理 <span v-if="state" class="ui-badge" :class="isPinned || scope.afterVersionId ? 'warn' : 'acc'">{{ versionBadgeText }}</span></h1>
       </div>
-
-      <div class="tm-hero-actions" v-if="state">
-        <span v-if="!state.online" class="hero-status-pill is-offline">自动采集不可用</span>
-        <button
-          v-if="isPinned"
-          type="button"
-          class="tm-btn tm-btn-outline tm-btn-sm"
-          @click="resetToLatest"
-        >
-          回到最新版本 (V{{ state.versionId }})
-        </button>
-        <button
-          type="button"
-          class="tm-btn tm-btn-ghost tm-btn-sm"
-          :disabled="refreshing"
-          @click="refresh(true)"
-        >
-          {{ refreshing ? "刷新中…" : "刷新数据" }}
-        </button>
-        <button
-          type="button"
-          class="tm-btn tm-btn-primary tm-btn-sm"
-          :disabled="busy || !state.hasMore"
-          @click="run"
-        >
+      <div v-if="state" class="ui-act">
+        <span v-if="!state.online" class="ui-badge warn">自动采集不可用</span>
+        <button v-if="isPinned" type="button" class="ui-btn" @click="resetToLatest">回到最新版本 V{{ state.versionId }}</button>
+        <button type="button" class="ui-btn" :disabled="refreshing" @click="refresh(true)">{{ refreshing ? "刷新中…" : "刷新数据" }}</button>
+        <button type="button" class="ui-btn pri" :disabled="busy || !state.hasMore" @click="run">
           {{ busy ? "正在采集中…" : pending ? "重试上次采集" : "立即采集" }}
         </button>
       </div>
-    </header>
+    </div>
 
     <!-- 1. 顶部统计、采集与导出、版本管理、字段质量诊断 -->
     <QualityOverview
@@ -68,16 +43,19 @@
           :latest-version-id="state ? state.versionId : null"
         />
       </div>
-      <VersionTimeline
-        :versions="versions"
-        :active-version-id="effectiveVersionId"
-        :active-after-version-id="scope.afterVersionId || null"
-        :latest-version-id="state ? state.versionId : null"
-        :is-pinned="isPinned"
-        @select-version="selectVersion"
-        @view-batch-added="viewBatchAdded"
-        @reset-latest="resetToLatest"
-      />
+
+      <template v-slot:side>
+        <VersionTimeline
+          :versions="versions"
+          :active-version-id="effectiveVersionId"
+          :active-after-version-id="scope.afterVersionId || null"
+          :latest-version-id="state ? state.versionId : null"
+          :is-pinned="isPinned"
+          @select-version="selectVersion"
+          @view-batch-added="viewBatchAdded"
+          @reset-latest="resetToLatest"
+        />
+      </template>
     </QualityOverview>
 
     <!-- 2. 多条件检索、保存方案、自动滚动演示、详情弹窗 -->
@@ -341,231 +319,99 @@ export default {
 
 <style scoped>
 .tcm-manage {
-  width: min(1440px, 100%);
-  margin: 8px auto 52px;
-  padding: 12px 14px 20px;
-  border-radius: 18px;
-  background: radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.14), transparent 42%),
-    radial-gradient(circle at 88% 8%, rgba(94, 234, 212, 0.12), transparent 38%),
-    linear-gradient(180deg, rgba(16, 44, 82, 0.42), rgba(10, 29, 58, 0.56));
-  border: 1px solid rgba(96, 175, 250, 0.24);
-  color: #f0f7ff;
-  font-family: system-ui, "Microsoft YaHei", sans-serif;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
+  color: var(--text);
+}
+
+.ui-ph h1 .ui-badge {
+  margin-left: 8px;
+  vertical-align: 4px;
 }
 
 .tm-collection-row {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 18px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
   align-items: stretch;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1100px) {
   .tm-collection-row {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 1fr;
   }
 }
 
-.tm-hero {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 20px 24px;
-  border-radius: 14px;
-  background: radial-gradient(circle at 8% 20%, rgba(94, 234, 212, 0.22), transparent 45%),
-    radial-gradient(circle at 92% 85%, rgba(96, 165, 250, 0.24), transparent 46%),
-    linear-gradient(130deg, rgba(30, 82, 142, 0.92), rgba(20, 57, 104, 0.95) 55%, rgba(18, 68, 114, 0.94));
-  border: 1px solid rgba(114, 204, 255, 0.48);
-  box-shadow: 0 12px 30px rgba(6, 20, 44, 0.32), inset 0 1px 0 rgba(186, 236, 255, 0.36);
-}
-
-.tm-hero-left {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.tm-hero-eyebrow {
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  color: #7ef7e6;
-  font-weight: 700;
-}
-
-.tm-hero-title-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.tm-hero-title-row h2 {
-  margin: 0;
-  font-size: clamp(22px, 2vw, 29px);
-  font-weight: 750;
-  color: #ffffff;
-  letter-spacing: 0.03em;
-  text-shadow: 0 2px 12px rgba(94, 234, 212, 0.25);
-}
-
-.hero-version-badge {
-  padding: 4px 13px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 700;
-  background: rgba(94, 234, 212, 0.22);
-  border: 1px solid rgba(110, 247, 224, 0.58);
-  color: #99f6e4;
-  font-variant-numeric: tabular-nums;
-}
-
-.hero-version-badge.is-pinned {
-  background: rgba(251, 191, 36, 0.22);
-  border-color: rgba(252, 211, 77, 0.62);
-  color: #fde68a;
-}
-
-.tm-hero-sub {
-  margin: 0;
-  font-size: 13.5px;
-  color: #cbe3fa;
-  line-height: 1.5;
-}
-
-.tm-hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.hero-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 13px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  border: 1px solid rgba(125, 211, 252, 0.44);
-  background: rgba(19, 52, 92, 0.85);
-  color: #e2f1ff;
-}
-
-.hero-status-pill i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.hero-status-pill.is-online i {
-  background: #4ade80;
-  box-shadow: 0 0 10px #4ade80;
-}
-
-.hero-status-pill.is-offline i {
-  background: #fcd34d;
-  box-shadow: 0 0 8px rgba(252, 211, 77, 0.6);
-}
-
-
-/* 统一亮色按钮体系（透传至子组件） */
+/* 子组件沿用 tm-btn 类名，外观与 ui-btn 一致 */
 .tcm-manage ::v-deep .tm-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 8px;
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  padding: 8px 16px;
-  border: 1px solid transparent;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--line2);
+  background: var(--btn);
+  color: var(--text);
+  font: 500 13px var(--sans);
+  white-space: nowrap;
   cursor: pointer;
   text-decoration: none;
-  white-space: nowrap;
-  transition: all 0.18s ease;
+  transition: background-color 0.16s, border-color 0.16s, color 0.16s;
+}
+
+.tcm-manage ::v-deep .tm-btn:hover:not(:disabled) {
+  background: var(--btn-h);
+  border-color: var(--accent-line);
 }
 
 .tcm-manage ::v-deep .tm-btn-sm {
-  font-size: 13px;
-  padding: 6px 13px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 12.5px;
 }
 
 .tcm-manage ::v-deep .tm-btn-xs {
+  height: 26px;
+  padding: 0 10px;
   font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 6px;
+  border-radius: 7px;
 }
 
 .tcm-manage ::v-deep .tm-btn-primary {
-  background: linear-gradient(120deg, #67f3dc, #4cc9ff);
-  color: #06253b;
-  border-color: rgba(207, 250, 254, 0.45);
-  font-weight: 700;
-  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
+  border-color: var(--accent-edge);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .tcm-manage ::v-deep .tm-btn-primary:hover:not(:disabled) {
-  filter: brightness(1.07);
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(94, 234, 212, 0.36);
-}
-
-.tcm-manage ::v-deep .tm-btn-outline {
-  background: rgba(30, 74, 126, 0.88);
-  border-color: rgba(125, 211, 252, 0.58);
-  color: #eff7ff;
-}
-
-.tcm-manage ::v-deep .tm-btn-outline:hover:not(:disabled) {
-  border-color: #7ef7e6;
-  color: #7ef7e6;
-  background: rgba(36, 88, 146, 0.94);
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
+  border-color: var(--accent-edge);
+  filter: brightness(1.06);
 }
 
 .tcm-manage ::v-deep .tm-btn-ghost {
-  background: rgba(24, 62, 108, 0.78);
-  border-color: rgba(104, 175, 242, 0.42);
-  color: #d6ebff;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text2);
 }
 
 .tcm-manage ::v-deep .tm-btn-ghost:hover:not(:disabled) {
-  border-color: rgba(125, 211, 252, 0.78);
-  color: #ffffff;
-  background: rgba(32, 78, 132, 0.9);
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-text);
 }
 
 .tcm-manage ::v-deep .tm-btn:disabled {
-  opacity: 0.48;
+  opacity: 0.45;
   cursor: not-allowed;
-  transform: none;
-  box-shadow: none;
 }
 
-.tcm-manage ::v-deep .tm-btn:focus-visible,
-.tcm-manage ::v-deep button:focus-visible,
-.tcm-manage ::v-deep input:focus-visible,
-.tcm-manage ::v-deep select:focus-visible {
-  outline: 2px solid #fde047;
+.tcm-manage ::v-deep :is(.tm-btn, button, input, select):focus-visible {
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-
-@media (max-width: 640px) {
-  .tcm-manage {
-    padding: 8px;
-    gap: 14px;
-  }
-  .tm-hero {
-    padding: 15px 16px;
-  }
 }
 </style>

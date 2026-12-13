@@ -1,139 +1,101 @@
 <template>
-  <section class="tm-card tm-quality" aria-label="入库统计与字段质量诊断">
-    <!-- 顶部 5 张 KPI 核心指标卡片 -->
+  <section class="tm-quality" aria-label="入库统计与字段质量诊断">
+    <!-- 顶部 5 张 KPI -->
     <div class="kpi-grid">
-      <article class="kpi-card kpi-primary">
-        <div class="kpi-top">
-          <span class="kpi-label">累计入库医案</span>
-          <span class="kpi-badge" v-if="activeVersionLabel">{{ activeVersionLabel }}</span>
-        </div>
-        <div class="kpi-value">{{ formatNum(viewTotal) }}</div>
-        <div class="kpi-sub" v-if="state && state.poolTotal">
-          <div class="mini-progress">
-            <span class="mini-progress-bar" :style="{ width: poolPct + '%' }"></span>
+      <article class="ui-card kpi">
+        <header class="ui-ch"><h3>累计入库医案</h3></header>
+        <div class="ui-big">{{ formatNum(viewTotal) }}</div>
+        <template v-if="state && state.poolTotal">
+          <i class="ui-rail meter"><em class="ui-fill" :style="{ width: poolPct + '%', '--c': 'var(--accent)' }"></em></i>
+          <div class="ui-sub">采集池 {{ poolPctText }} · 总额 <span class="ui-mono">{{ formatNum(state.poolTotal) }}</span></div>
+        </template>
+        <div v-else class="ui-sub">已提交的不可变版本统计</div>
+      </article>
+
+      <article class="ui-card kpi">
+        <header class="ui-ch"><h3>最近批次新增</h3><div class="r"><span v-if="state" class="ui-badge">V{{ state.versionId }}</span></div></header>
+        <div class="ui-big acc">+{{ formatNum(state ? state.inserted : 0) }}</div>
+        <div class="ui-sub">完成于 <span class="ui-mono">{{ formatTime(state && state.completedAt) }}</span></div>
+      </article>
+
+      <article v-for="k in rateKpis" :key="k.key" class="ui-card kpi">
+        <header class="ui-ch"><h3>{{ k.label }}完整率</h3></header>
+        <div class="kpi-row">
+          <div>
+            <div class="ui-big">{{ k.rate == null ? "—" : k.rate.toFixed(1) }}<small v-if="k.rate != null">%</small></div>
+            <div class="ui-sub">缺失 <span class="ui-mono">{{ formatNum(missingCount(k.key)) }}</span> 条 · {{ level(k.rate).label }}</div>
           </div>
-          <span>采集池进度 {{ poolPctText }} · 总额 {{ formatNum(state.poolTotal) }}</span>
-        </div>
-        <div class="kpi-sub" v-else>已提交不可变版本统计</div>
-      </article>
-
-      <article class="kpi-card kpi-emerald">
-        <div class="kpi-top">
-          <span class="kpi-label">最近批次新增</span>
-          <span class="kpi-badge badge-emerald" v-if="state">V{{ state.versionId }}</span>
-        </div>
-        <div class="kpi-value accent-teal">+{{ formatNum(state ? state.inserted : 0) }}</div>
-        <div class="kpi-sub">完成于 {{ formatTime(state && state.completedAt) }}</div>
-      </article>
-
-      <article class="kpi-card kpi-sky">
-        <div class="kpi-top">
-          <span class="kpi-label">证型完整率</span>
-          <span class="kpi-badge badge-cyan">辨证</span>
-        </div>
-        <div class="kpi-value accent-sky">{{ rateText(coverage && coverage.syndrome) }}</div>
-        <div class="kpi-sub">
-          有效 {{ formatNum(coverage ? coverage.syndrome : 0) }} 条 · 缺失
-          {{ formatNum(missingCount("syndrome")) }} 条
+          <UiDonut :value="k.rate || 0" :color="'var(--' + level(k.rate).tone + ')'" :size="56" :width="5" :label="k.rate == null ? '—' : Math.round(k.rate) + ''" />
         </div>
       </article>
 
-      <article class="kpi-card kpi-indigo">
-        <div class="kpi-top">
-          <span class="kpi-label">方剂完整率</span>
-          <span class="kpi-badge badge-indigo">处方</span>
+      <article class="ui-card kpi">
+        <header class="ui-ch"><h3>诊断记录完整率</h3></header>
+        <div class="ui-bars dx">
+          <div v-for="d in diagnosisRates" :key="d.key" class="ui-bar" :title="d.label + '诊断 ' + formatNum(coverage ? coverage[d.key] : 0) + ' 条'">
+            <span>{{ d.label }}</span>
+            <i class="ui-rail"><em class="ui-fill" :style="{ width: (d.rate || 0) + '%', '--c': 'var(--' + level(d.rate).tone + ')' }"></em></i>
+            <span class="ui-v">{{ d.rate == null ? "—" : d.rate.toFixed(1) }}<small>%</small></span>
+          </div>
         </div>
-        <div class="kpi-value accent-indigo">{{ rateText(coverage && coverage.formula) }}</div>
-        <div class="kpi-sub">
-          有效 {{ formatNum(coverage ? coverage.formula : 0) }} 条 · 缺失
-          {{ formatNum(missingCount("formula")) }} 条
-        </div>
-      </article>
-
-      <article class="kpi-card kpi-amber">
-        <div class="kpi-top">
-          <span class="kpi-label">中西医诊断记录</span>
-          <span class="kpi-badge badge-amber">诊断</span>
-        </div>
-        <div class="kpi-value accent-amber">{{ formatNum(coverage ? coverage.western : 0) }}</div>
-        <div class="kpi-sub">
-          西医 {{ rateText(coverage && coverage.western) }} · 中医
-          {{ formatNum(coverage ? coverage.tcmDiagnosis : 0) }} 条
-        </div>
+        <div class="ui-sub">{{ diagnosisNote }}</div>
       </article>
     </div>
 
     <slot />
 
-    <!-- 11 维字段完整性与缺失率诊断 -->
-    <div class="diag-panel">
-      <div class="diag-head">
-        <div>
-          <h3 class="panel-title">数据质量与字段缺失诊断</h3>
-          <p class="panel-sub">
-            V{{ viewVersionId }} · {{ formatNum(viewTotal) }} 条医案
-          </p>
-        </div>
-        <div class="diag-actions">
+    <div class="tm-pair">
+      <slot name="side" />
+
+      <!-- 字段完整性与缺失诊断 -->
+      <section class="ui-card diag-panel">
+        <header class="ui-ch">
+          <h2>数据质量与字段缺失诊断 <span class="ui-badge">V{{ viewVersionId }} · {{ formatNum(viewTotal) }} 条</span></h2>
+          <div class="r"><span class="ui-sub">点击字段筛出缺失记录</span></div>
+        </header>
+
+        <div v-if="loading && !coverage" class="ui-sub diag-loading">正在统计当前版本字段覆盖率…</div>
+        <div v-else-if="coverage" class="diag-grid">
           <button
+            v-for="field in ALL_FIELD_META"
+            :key="field.key"
             type="button"
-            class="tm-btn tm-btn-ghost tm-btn-sm"
-            @click="expanded = !expanded"
+            class="diag-item"
+            :disabled="!missingCount(field.key)"
+            :aria-pressed="String(activeMissingField === field.key)"
+            :title="missingCount(field.key) ? '筛选出未记录「' + field.label + '」的医案（缺失 ' + formatNum(missingCount(field.key)) + ' 条）' : '该字段在当前版本全部完整'"
+            @click="$emit('filter-missing', field.key)"
           >
-            {{ expanded ? "收起明细" : "展开全部 11 项" }}
+            <span class="diag-top">{{ field.label }}<b class="ui-mono">{{ rateShort(coverage[field.key]) }}</b></span>
+            <i class="ui-rail"><em class="ui-fill" :style="{ width: ratioPct(coverage[field.key]) + '%', '--c': 'var(--' + level(ratioPct(coverage[field.key])).tone + ')' }"></em></i>
+            <span class="diag-desc">{{ field.desc }}</span>
+            <span class="diag-foot">{{ activeMissingField === field.key ? "已筛选缺失 ✕" : "缺失 " + formatNum(missingCount(field.key)) + " 条" }}</span>
           </button>
         </div>
-      </div>
 
-      <div v-if="loading && !coverage" class="diag-loading">正在统计当前版本字段覆盖率…</div>
-      <div v-else-if="coverage" class="diag-grid">
-        <div
-          v-for="field in visibleFields"
-          :key="field.key"
-          :class="['diag-item', { 'is-active': activeMissingField === field.key }]"
-        >
-          <div class="diag-item-top">
-            <div class="diag-item-title">
-              <span class="diag-name">{{ field.label }}</span>
-              <span class="diag-pct" :class="pctTone(field.key)">{{ rateText(coverage[field.key]) }}</span>
-            </div>
-            <button
-              type="button"
-              class="diag-filter-btn"
-              :disabled="!missingCount(field.key)"
-              :aria-pressed="activeMissingField === field.key"
-              @click="$emit('filter-missing', field.key)"
-              :title="
-                missingCount(field.key)
-                  ? '筛选出未记录「' + field.label + '」的医案'
-                  : '该字段在当前版本全部完整'
-              "
-            >
-              {{ activeMissingField === field.key ? "已筛选缺失" : "筛缺失" }}
-            </button>
-          </div>
-          <div class="diag-bar">
-            <span
-              class="diag-bar-fill"
-              :class="'tone-' + field.tone"
-              :style="{ width: ratioPct(coverage[field.key]) + '%' }"
-            ></span>
-          </div>
-          <div class="diag-item-foot">
-            <span>有效 {{ formatNum(coverage[field.key]) }}</span>
-            <span>缺失 {{ formatNum(missingCount(field.key)) }}</span>
-          </div>
+        <div class="ui-legend ui-push">
+          <span v-for="s in LEVELS" :key="s.tone"><span class="ui-badge" :class="s.tone">{{ s.text }}</span></span>
         </div>
-      </div>
+      </section>
     </div>
   </section>
 </template>
 
 <script>
 import { ALL_FIELD_META, formatTime } from "./meta";
+import UiDonut from "@/components/UiDonut.vue";
+
+// 与首页一致的完整度分级：≥90 完整 / ≥70 良好 / ≥40 偏低 / <40 缺失严重
+const LEVELS = [
+  { min: 90, tone: "ok", label: "完整", text: "≥90 完整" },
+  { min: 70, tone: "info", label: "良好", text: "≥70 良好" },
+  { min: 40, tone: "warn", label: "偏低", text: "≥40 偏低" },
+  { min: -1, tone: "bad", label: "缺失严重", text: "<40 缺失" },
+];
 
 export default {
   name: "QualityOverview",
+  components: { UiDonut },
   props: {
     state: { type: Object, default: null },
     overview: { type: Object, default: null },
@@ -142,9 +104,7 @@ export default {
     activeVersionLabel: { type: String, default: "" },
   },
   data() {
-    return {
-      expanded: true,
-    };
+    return { ALL_FIELD_META, LEVELS };
   },
   computed: {
     viewVersionId() {
@@ -166,8 +126,22 @@ export default {
       if (!this.state || !this.state.poolTotal) return "—";
       return this.poolPct.toFixed(2) + "%";
     },
-    visibleFields() {
-      return this.expanded ? ALL_FIELD_META : ALL_FIELD_META.slice(0, 6);
+    rateKpis() {
+      return [
+        { key: "syndrome", label: "证型" },
+        { key: "formula", label: "方剂" },
+      ].map((k) => ({ ...k, rate: this.rate(k.key) }));
+    },
+    diagnosisRates() {
+      return [
+        { key: "tcmDiagnosis", label: "中医" },
+        { key: "western", label: "西医" },
+      ].map((k) => ({ ...k, rate: this.rate(k.key) }));
+    },
+    diagnosisNote() {
+      const low = this.diagnosisRates.filter((d) => d.rate != null && d.rate < 70);
+      if (!this.coverage) return "等待统计";
+      return low.length ? low.map((d) => d.label).join("、") + "诊断偏低 · 建议补录" : "中西医诊断记录良好";
     },
   },
   methods: {
@@ -188,11 +162,16 @@ export default {
       if (!this.coverage || this.coverage[key] == null) return 0;
       return Math.max(0, this.viewTotal - this.coverage[key]);
     },
-    pctTone(key) {
-      const r = this.ratioPct(this.coverage ? this.coverage[key] : 0);
-      if (r >= 80) return "tone-good";
-      if (r >= 40) return "tone-mid";
-      return "tone-low";
+    rate(key) {
+      if (!this.viewTotal || !this.coverage || this.coverage[key] == null) return null;
+      return Math.min(100, (100 * this.coverage[key]) / this.viewTotal);
+    },
+    rateShort(val) {
+      if (!this.viewTotal || val == null) return "—";
+      return Number(((100 * val) / this.viewTotal).toFixed(1)) + "%";
+    },
+    level(r) {
+      return r == null ? { tone: "n2", label: "—" } : LEVELS.find((s) => r >= s.min);
     },
   },
 };
@@ -202,342 +181,162 @@ export default {
 .tm-quality {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
 }
 
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.kpi-card {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(155deg, rgba(25, 67, 118, 0.92), rgba(15, 44, 84, 0.95));
-  border: 1px solid rgba(104, 188, 255, 0.42);
-  border-radius: 13px;
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  box-shadow: 0 8px 20px rgba(4, 18, 42, 0.28), inset 0 1px 0 rgba(186, 236, 255, 0.28);
-  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.kpi-card::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: linear-gradient(90deg, #38bdf8, #5eead4);
-}
-
-.kpi-card:hover {
-  border-color: rgba(126, 247, 230, 0.65);
-  transform: translateY(-2px);
-  box-shadow: 0 12px 26px rgba(6, 26, 58, 0.4), inset 0 1px 0 rgba(207, 250, 254, 0.35);
-}
-
-.kpi-primary {
-  background: radial-gradient(circle at 90% 15%, rgba(94, 234, 212, 0.2), transparent 55%),
-    linear-gradient(150deg, rgba(28, 82, 134, 0.95), rgba(16, 52, 94, 0.96));
-  border-color: rgba(110, 247, 224, 0.55);
-}
-
-.kpi-emerald::before {
-  background: linear-gradient(90deg, #34d399, #6ee7b7);
-}
-.kpi-sky::before {
-  background: linear-gradient(90deg, #38bdf8, #93c5fd);
-}
-.kpi-indigo::before {
-  background: linear-gradient(90deg, #818cf8, #c4b5fd);
-}
-.kpi-amber::before {
-  background: linear-gradient(90deg, #fbbf24, #fde68a);
-}
-
-.kpi-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.kpi-label {
-  font-size: 13px;
-  color: #cfe5fc;
-  font-weight: 600;
-}
-
-.kpi-badge {
-  font-size: 11px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(94, 234, 212, 0.2);
-  color: #99f6e4;
-  border: 1px solid rgba(110, 247, 224, 0.45);
-  white-space: nowrap;
-}
-
-.badge-emerald {
-  background: rgba(52, 211, 153, 0.2);
-  color: #a7f3d0;
-  border-color: rgba(110, 231, 183, 0.45);
-}
-
-.badge-cyan {
-  background: rgba(56, 189, 248, 0.2);
-  color: #bae6fd;
-  border-color: rgba(125, 211, 252, 0.45);
-}
-
-.badge-indigo {
-  background: rgba(129, 140, 248, 0.24);
-  color: #ddd6fe;
-  border-color: rgba(167, 139, 250, 0.48);
-}
-
-.badge-amber {
-  background: rgba(251, 191, 36, 0.2);
-  color: #fde68a;
-  border-color: rgba(252, 211, 77, 0.48);
-}
-
-.kpi-value {
-  font-size: clamp(23px, 1.95vw, 31px);
-  font-weight: 750;
-  color: #ffffff;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}
-
-.accent-teal {
-  color: #7ef7e6;
-}
-.accent-sky {
-  color: #bae6fd;
-}
-.accent-indigo {
-  color: #ddd6fe;
-}
-.accent-amber {
-  color: #fde68a;
-}
-
-.kpi-sub {
-  font-size: 12px;
-  color: #b5d2ef;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.mini-progress {
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(46, 86, 132, 0.9);
-  overflow: hidden;
-}
-
-.mini-progress-bar {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #60a5fa, #5eead4);
-  transition: width 0.35s ease;
-}
-
-.diag-panel {
-  background: linear-gradient(155deg, rgba(23, 62, 110, 0.92), rgba(14, 41, 78, 0.95));
-  border: 1px solid rgba(104, 188, 255, 0.42);
-  border-radius: 14px;
-  padding: 18px 20px;
-  box-shadow: 0 10px 24px rgba(5, 18, 42, 0.28), inset 0 1px 0 rgba(186, 236, 255, 0.28);
-}
-
-.diag-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(110, 188, 255, 0.26);
-}
-
-.panel-title {
-  margin: 0;
-  font-size: 17.5px;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.panel-sub {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: #bdd7f2;
-}
-
-.diag-loading {
-  padding: 20px 0;
-  text-align: center;
-  color: #bdd7f2;
-  font-size: 14px;
-}
-
-.diag-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 12px;
 }
 
-.diag-item {
-  background: linear-gradient(160deg, rgba(30, 77, 134, 0.82), rgba(20, 56, 102, 0.88));
-  border: 1px solid rgba(104, 178, 246, 0.38);
-  border-radius: 11px;
-  padding: 12px 13px;
+.kpi {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: border-color 0.2s ease, background 0.2s ease, transform 0.16s ease;
 }
 
-.diag-item:hover {
-  border-color: rgba(126, 247, 230, 0.65);
-  background: linear-gradient(160deg, rgba(36, 90, 152, 0.9), rgba(24, 65, 118, 0.94));
-  transform: translateY(-1px);
+.kpi .ui-ch {
+  margin-bottom: 0;
 }
 
-.diag-item.is-active {
-  border-color: #67f3dc;
-  background: linear-gradient(160deg, rgba(28, 94, 128, 0.92), rgba(20, 68, 106, 0.95));
-  box-shadow: 0 0 0 1px rgba(103, 243, 220, 0.45), 0 6px 16px rgba(94, 234, 212, 0.18);
+.kpi .ui-big.acc {
+  color: var(--accent-text);
 }
 
-.diag-item-top {
+.kpi > .ui-sub:last-child {
+  margin-top: auto;
+}
+
+.kpi-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+  flex: 1;
 }
 
-.diag-item-title {
+.kpi-row > div {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-direction: column;
+  gap: 6px;
   min-width: 0;
 }
 
-.diag-name {
-  font-size: 13.5px;
-  font-weight: 650;
-  color: #f4f9ff;
-  white-space: nowrap;
+.kpi-row > svg {
+  margin-left: auto;
 }
 
-.diag-pct {
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+.dx {
+  --lw: 2.6em;
+  --vw: 3.8em;
+  gap: 8px;
+  font-size: 12px;
 }
 
-.tone-good {
-  color: #7ef7e6;
-}
-.tone-mid {
-  color: #bae6fd;
-}
-.tone-low {
-  color: #fde047;
+.tm-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
 }
 
-.diag-filter-btn {
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
-  background: rgba(36, 86, 144, 0.92);
-  border: 1px solid rgba(125, 211, 252, 0.55);
-  color: #e2f2ff;
+.diag-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.diag-panel .ui-ch h2 .ui-badge {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
+/* 三列；网格吃掉卡片剩余高度，让左右两张卡底部对齐 */
+.diag-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(min-content, 1fr);
+  gap: 8px;
+}
+
+.diag-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--inset);
+  color: var(--text2);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.18s ease;
+  transition: border-color 0.18s, background-color 0.18s;
 }
 
-.diag-filter-btn:hover:not(:disabled),
-.diag-filter-btn[aria-pressed="true"] {
-  background: linear-gradient(120deg, #67f3dc, #4cc9ff);
-  border-color: transparent;
-  color: #06253b;
-  font-weight: 700;
+.diag-item:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  background: var(--row-h);
 }
 
-.diag-filter-btn:disabled {
-  opacity: 0.42;
+.diag-item[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent-ring);
+}
+
+.diag-item:disabled {
   cursor: default;
 }
 
-.diag-bar {
-  height: 7px;
-  background: rgba(40, 80, 128, 0.9);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.diag-bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  transition: width 0.35s ease;
-}
-
-.tone-teal {
-  background: linear-gradient(90deg, #2dd4bf, #67f3dc);
-}
-.tone-blue {
-  background: linear-gradient(90deg, #38bdf8, #93c5fd);
-}
-.tone-cyan {
-  background: linear-gradient(90deg, #22d3ee, #7dd3fc);
-}
-.tone-indigo {
-  background: linear-gradient(90deg, #818cf8, #a5b4fc);
-}
-.tone-amber {
-  background: linear-gradient(90deg, #f59e0b, #fde047);
-}
-.tone-violet {
-  background: linear-gradient(90deg, #a78bfa, #ddd6fe);
-}
-
-.diag-item-foot {
+.diag-top {
   display: flex;
-  justify-content: space-between;
-  font-size: 11.5px;
-  color: #b5d2ef;
-  font-variant-numeric: tabular-nums;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12.5px;
 }
 
-@media (max-width: 1200px) {
+.diag-top b {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.diag-item .ui-rail {
+  height: 4px;
+}
+
+.diag-desc {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.diag-foot {
+  font: 11px var(--mono);
+  color: var(--muted);
+}
+
+.diag-item[aria-pressed="true"] .diag-desc {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.diag-foot {
+  color: var(--accent-text);
+}
+
+.diag-panel .ui-legend {
+  padding-top: 12px;
+}
+
+@media (max-width: 1280px) {
   .kpi-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-}
-
-@media (max-width: 720px) {
-  .kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 480px) {
-  .kpi-grid {
+  .tm-pair {
     grid-template-columns: 1fr;
   }
 }

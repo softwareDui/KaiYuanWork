@@ -19,13 +19,13 @@ export default {
 };
 </script>
 <style scoped>
-.distribution-head{display:flex;justify-content:space-between;gap:12px;color:#819dba;font-size:11px;margin-bottom:8px}
+.distribution-head{display:flex;justify-content:space-between;gap:12px;color: var(--muted);font-size:11px;margin-bottom:8px}
 .distribution-row{display:grid;grid-template-columns:minmax(72px,1.1fr) minmax(48px,2fr) 102px;align-items:center;gap:16px;min-height:36px}
-.distribution-label{font-size:12px;color:#d1e2f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.distribution-track{height:5px;border-radius:4px;background:#1b3555;overflow:hidden}
-.distribution-track i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#3b73bd,#8bbcff)}
+.distribution-label{font-size:12px;color: var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.distribution-track{height:5px;border-radius:4px;background: var(--inset);overflow:hidden}
+.distribution-track i{display:block;height:100%;border-radius:4px;background: linear-gradient(180deg, var(--accent-hi), var(--accent))}
 .distribution-value{display:flex;justify-content:flex-end;align-items:baseline;gap:12px;font-variant-numeric:tabular-nums}
-.distribution-value strong{font-size:13px;font-weight:500;color:#e8f1fc}.distribution-value>span{width:48px;text-align:right;font-size:11px;color:#91aecb}
-.distribution-expand{display:block;margin:6px auto 0;border:0;background:none;padding:4px 8px;color:#8bb7ec;font-size:11px;cursor:pointer}
+.distribution-value strong{font-size:13px;font-weight:500;color: var(--text)}.distribution-value>span{width:48px;text-align:right;font-size:11px;color: var(--muted)}
+.distribution-expand{display:block;margin:6px auto 0;border:0;background:none;padding:4px 8px;color: var(--muted);font-size:11px;cursor:pointer}
 @media(max-width:600px){.distribution-row{grid-template-columns:minmax(68px,1fr) minmax(32px,1fr) 86px;gap:8px}.distribution-value{gap:6px}}
 </style>

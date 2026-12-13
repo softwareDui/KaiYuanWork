@@ -35,7 +35,7 @@ export default {
 </script>
 
 <style scoped>
-.chart-root { position: relative; height: 192px; min-width: 0; width: 100%; }
+.chart-root { position: relative; height: 220px; min-width: 0; width: 100%; }
 .chart-surface { position: absolute; inset: 0; }
-.empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #bdd6ed; font-size: 12px; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-size: 12px; }
 </style>

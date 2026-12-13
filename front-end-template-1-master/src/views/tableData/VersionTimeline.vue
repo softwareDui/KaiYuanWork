@@ -1,128 +1,66 @@
 <template>
-  <section class="tm-card tm-versions-card" aria-label="入库版本与批次时间轴">
-    <div class="ver-head">
-      <div>
-        <h3 class="panel-title">采集批次与版本管理</h3>
+  <section class="ui-card tm-versions-card" aria-label="入库版本与批次时间轴">
+    <header class="ui-ch">
+      <h2>采集批次与版本管理</h2>
+      <div class="r">
+        <button v-if="isPinned" type="button" class="ui-btn sm" @click="$emit('reset-latest')">回到最新版本</button>
+        <router-link :to="{ name: 'GroupCompare', query: { mode: 'batches' } }" class="ui-btn sm">对比采集批次 ↗</router-link>
       </div>
-      <div class="ver-head-actions">
-        <button
-          v-if="isPinned"
-          type="button"
-          class="tm-btn tm-btn-outline tm-btn-sm"
-          @click="$emit('reset-latest')"
-        >
-          回到最新版本
-        </button>
-        <router-link :to="{ name: 'GroupCompare', query: { mode: 'batches' } }" class="tm-btn tm-btn-ghost tm-btn-sm">
-          对比采集批次 ↗
-        </router-link>
-      </div>
-    </div>
+    </header>
 
-    <!-- ECharts 批次增长趋势图 -->
-    <div v-if="versions.length" class="ver-chart-wrap">
+    <div v-if="!versions.length" class="ui-sub ver-empty">暂无已提交的采集批次记录</div>
+
+    <template v-else>
+      <!-- 累计入库趋势（单轴） -->
       <div class="ver-chart-title">
-        <span>批次入库趋势（共 {{ versions.length }} 个版本）</span>
+        <span class="ui-lbl">累计入库 · 共 {{ versions.length }} 个版本</span>
+        <span class="ui-sub">悬停查看每批新增</span>
       </div>
-      <div ref="chart" class="ver-chart-canvas" aria-label="批次入库增长趋势图"></div>
-    </div>
+      <div ref="chart" class="ver-chart-canvas" role="img" :aria-label="chartLabel"></div>
 
-    <div v-if="!versions.length" class="ver-empty">暂无已提交的采集批次记录</div>
+      <!-- 版本列表：默认三行，展开后分页 -->
+      <div class="ver-list">
+        <article v-for="v in shownVersions" :key="v.versionId" :class="['ver-row', { on: isViewing(v) }]">
+          <b class="ui-mono ver-id">V{{ v.versionId }}</b>
+          <span v-if="v.versionId === latestVersionId" class="ui-badge acc">最新</span>
+          <span class="ui-badge">{{ methodLabel(v.method) }}</span>
+          <span class="ui-sub ui-mono ver-num">+{{ formatNum(v.inserted) }} · 累计 {{ formatNum(v.total) }}</span>
+          <span class="ui-sub ui-mono ver-time" :title="formatTime(v.completedAt)">{{ shortTime(v.completedAt) }}</span>
+          <span class="ver-acts">
+            <button
+              v-if="previousVersionId(v)"
+              type="button"
+              class="ui-btn sm ghost"
+              :aria-pressed="String(activeVersionId === v.versionId && isBatchDiffActive(v))"
+              :title="'只看 V' + v.versionId + ' 这一批新增的医案'"
+              @click="$emit('view-batch-added', { version: v, prevVersionId: previousVersionId(v) })"
+            >本批新增</button>
+            <button type="button" :class="['ui-btn', 'sm', { pri: isViewing(v) }]" @click="$emit('select-version', v)">
+              {{ isViewing(v) ? "当前查看" : "切换" }}
+            </button>
+          </span>
+        </article>
+      </div>
 
-    <!-- 版本时间轴列表 -->
-    <div v-else class="timeline-list">
-      <article
-        v-for="(v, idx) in pagedVersions"
-        :key="v.versionId"
-        :class="['timeline-item', { 'is-active': activeVersionId === v.versionId }]"
-      >
-        <div class="timeline-rail">
-          <span class="timeline-dot"></span>
-          <span v-if="idx < pagedVersions.length - 1" class="timeline-line"></span>
-        </div>
-
-        <div class="timeline-card">
-          <div class="timeline-card-top">
-            <div class="timeline-title-row">
-              <span class="ver-badge">V{{ v.versionId }}</span>
-              <span class="method-tag" :class="'method-' + (v.method || 'manual')">
-                {{ methodLabel(v.method) }}
-              </span>
-              <span v-if="v.versionId === latestVersionId" class="latest-tag">最新</span>
-              <span class="ver-time">{{ formatTime(v.completedAt) }}</span>
-            </div>
-
-            <div class="timeline-actions">
-              <button
-                type="button"
-                class="tm-btn tm-btn-xs"
-                :class="
-                  activeVersionId === v.versionId && !activeAfterVersionId
-                    ? 'tm-btn-primary'
-                    : 'tm-btn-outline'
-                "
-                @click="$emit('select-version', v)"
-              >
-                {{
-                  activeVersionId === v.versionId && !activeAfterVersionId
-                    ? "当前正查看"
-                    : "切换到此版本"
-                }}
-              </button>
-              <button
-                v-if="previousVersionId(v)"
-                type="button"
-                class="tm-btn tm-btn-xs"
-                :class="
-                  activeVersionId === v.versionId && isBatchDiffActive(v)
-                    ? 'tm-btn-primary'
-                    : 'tm-btn-ghost'
-                "
-                @click="$emit('view-batch-added', { version: v, prevVersionId: previousVersionId(v) })"
-              >
-                查看本批新增
-              </button>
-            </div>
-          </div>
-
-          <div class="timeline-metrics">
-            <span>
-              本批新增 <b class="accent-teal">+{{ formatNum(v.inserted) }}</b> 条
-            </span>
-            <span>
-              累计总量 <b>{{ formatNum(v.total) }}</b> 条
-            </span>
-            <span>数据来源：中医医案数据集</span>
-          </div>
-        </div>
-      </article>
-    </div>
-
-    <div v-if="totalPages > 1" class="ver-pagination">
-      <button
-        type="button"
-        class="tm-btn tm-btn-xs tm-btn-ghost"
-        :disabled="page <= 1"
-        @click="page--"
-      >
-        上一页
-      </button>
-      <span class="page-label">{{ page }} / {{ totalPages }} 页（共 {{ versions.length }} 个版本）</span>
-      <button
-        type="button"
-        class="tm-btn tm-btn-xs tm-btn-ghost"
-        :disabled="page >= totalPages"
-        @click="page++"
-      >
-        下一页
-      </button>
-    </div>
+      <div class="ver-foot ui-push">
+        <button v-if="versions.length > COLLAPSED" type="button" class="ui-btn ghost sm" @click="toggleExpanded">
+          {{ expanded ? "收起" : "展开全部 " + versions.length + " 个版本 ↓" }}
+        </button>
+        <span v-if="expanded && totalPages > 1" class="ver-pages">
+          <button type="button" class="ui-btn sm" :disabled="page <= 1" @click="page--">‹</button>
+          <span class="ui-sub ui-mono">{{ page }} / {{ totalPages }}</span>
+          <button type="button" class="ui-btn sm" :disabled="page >= totalPages" @click="page++">›</button>
+        </span>
+      </div>
+    </template>
   </section>
 </template>
 
 <script>
 import * as echarts from "echarts";
 import { formatTime, methodLabel } from "./meta";
+import { theme } from "@/theme";
+import { readTokens, alpha, tooltipStyle } from "@/theme/chart";
 
 export default {
   name: "VersionTimeline",
@@ -137,11 +75,28 @@ export default {
     return {
       page: 1,
       pageSize: 6,
+      expanded: false,
+      COLLAPSED: 3,
+      theme,
     };
   },
   computed: {
     totalPages() {
       return Math.max(1, Math.ceil(this.versions.length / this.pageSize));
+    },
+    shownVersions() {
+      if (this.expanded) return this.pagedVersions;
+      const head = this.versions.slice(0, this.COLLAPSED);
+      const viewing = this.versions.find((v) => v.versionId === this.activeVersionId);
+      // 正在查看的旧版本不在前三行时，替换最后一行，保证它始终可见
+      if (viewing && !head.includes(viewing)) return [...head.slice(0, this.COLLAPSED - 1), viewing];
+      return head;
+    },
+    chartLabel() {
+      const first = this.versions[this.versions.length - 1];
+      const last = this.versions[0];
+      if (!first || !last) return "累计入库趋势";
+      return `累计入库从 V${first.versionId} 的 ${this.formatNum(first.total)} 条增长到 V${last.versionId} 的 ${this.formatNum(last.total)} 条`;
     },
     pagedVersions() {
       const start = (this.page - 1) * this.pageSize;
@@ -149,6 +104,9 @@ export default {
     },
   },
   watch: {
+    "theme.mode"() {
+      this.$nextTick(this.drawChart);
+    },
     versions: {
       handler() {
         if (this.page > this.totalPages) this.page = this.totalPages;
@@ -170,6 +128,16 @@ export default {
     formatNum(n) {
       if (n === null || n === undefined) return "—";
       return Number(n).toLocaleString("zh-CN");
+    },
+    isViewing(v) {
+      return this.activeVersionId === v.versionId && !this.activeAfterVersionId;
+    },
+    shortTime(iso) {
+      return iso ? String(iso).slice(5, 16).replace("T", " ") : "—";
+    },
+    toggleExpanded() {
+      this.expanded = !this.expanded;
+      this.page = 1;
     },
     previousVersionId(v) {
       const idx = this.versions.findIndex((item) => item.versionId === v.versionId);
@@ -201,75 +169,53 @@ export default {
       }
       const chronological = [...this.versions].reverse().slice(-24);
       const xLabels = chronological.map((v) => "V" + v.versionId);
-      const addedData = chronological.map((v) => v.inserted);
-      const totalData = chronological.map((v) => v.total);
-
+      const t = readTokens(this.$el);
+      const last = chronological.length - 1;
+      // 只用一条纵轴：累计总量（从 0 起）；每批新增放在提示框和下方版本列表里，避免双轴误读。
       this.chart.setOption(
         {
           backgroundColor: "transparent",
           tooltip: {
+            ...tooltipStyle(t),
             trigger: "axis",
-            backgroundColor: "rgba(18, 48, 88, 0.96)",
-            borderColor: "rgba(110, 247, 224, 0.55)",
-            textStyle: { color: "#f0f7ff", fontSize: 12 },
+            formatter: ([p]) => {
+              const v = chronological[p.dataIndex];
+              return `${p.name}\n累计 ${this.formatNum(v.total)} 条\n本批新增 +${this.formatNum(v.inserted)} 条`;
+            },
           },
-          legend: {
-            top: 0,
-            left: "center",
-            itemGap: 20,
-            textStyle: { color: "#d6ebff", fontSize: 12 },
-            data: ["本批新增", "累计总量"],
-          },
-          grid: { left: 56, right: 56, top: 44, bottom: 26 },
+          grid: { left: 52, right: 18, top: 16, bottom: 26 },
           xAxis: {
             type: "category",
             data: xLabels,
-            axisLine: { lineStyle: { color: "#4e86c2" } },
-            axisLabel: { color: "#cfe6ff", fontSize: 11.5 },
+            boundaryGap: false,
+            axisLine: { lineStyle: { color: alpha(t.line2) } },
+            axisTick: { show: false },
+            axisLabel: { color: t.muted, fontSize: 11, fontFamily: t.mono },
           },
-          yAxis: [
-            {
-              type: "value",
-              name: "新增",
-              nameTextStyle: { color: "#bae6fd", fontSize: 11.5 },
-              splitLine: { lineStyle: { color: "rgba(104, 178, 246, 0.25)", type: "dashed" } },
-              axisLabel: { color: "#cfe6ff", fontSize: 11 },
-            },
-            {
-              type: "value",
-              name: "累计",
-              nameTextStyle: { color: "#ddd6fe", fontSize: 11.5 },
-              splitLine: { show: false },
-              axisLabel: { color: "#cfe6ff", fontSize: 11 },
-            },
-          ],
+          yAxis: {
+            type: "value",
+            min: 0,
+            splitNumber: 3,
+            splitLine: { lineStyle: { color: alpha(t.line), type: "dashed" } },
+            axisLabel: { color: t.muted, fontSize: 10.5, fontFamily: t.mono,
+              formatter: (n) => (n >= 1000 ? n / 1000 + "k" : n) },
+          },
           series: [
-            {
-              name: "本批新增",
-              type: "bar",
-              barMaxWidth: 28,
-              data: addedData,
-              itemStyle: {
-                borderRadius: [5, 5, 0, 0],
-                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: "#67f3dc" },
-                  { offset: 1, color: "#38bdf8" },
-                ]),
-              },
-            },
             {
               name: "累计总量",
               type: "line",
-              yAxisIndex: 1,
-              smooth: true,
-              symbolSize: 8,
-              data: totalData,
-              lineStyle: { width: 2.5, color: "#a5b4fc" },
-              itemStyle: { color: "#c4b5fd" },
+              data: chronological.map((v, i) => ({
+                value: v.total,
+                symbolSize: i === last ? 9 : 6,
+                itemStyle: i === last ? { color: t.accent, borderColor: t.popover, borderWidth: 2 } : undefined,
+              })),
+              symbol: "circle",
+              lineStyle: { width: 2, color: t.q },
+              itemStyle: { color: t.popover, borderColor: t.q, borderWidth: 2 },
               areaStyle: {
                 color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: "rgba(165, 180, 252, 0.3)" },
-                  { offset: 1, color: "rgba(165, 180, 252, 0)" },
+                  { offset: 0, color: alpha(t.q, 0.28) },
+                  { offset: 1, color: alpha(t.q, 0) },
                 ]),
               },
             },
@@ -284,234 +230,103 @@ export default {
 
 <style scoped>
 .tm-versions-card {
-  background: linear-gradient(155deg, rgba(23, 62, 110, 0.92), rgba(14, 41, 78, 0.96));
-  border: 1px solid rgba(104, 188, 255, 0.42);
-  border-radius: 14px;
-  padding: 20px 22px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  box-shadow: 0 10px 24px rgba(5, 18, 42, 0.28), inset 0 1px 0 rgba(186, 236, 255, 0.28);
+  gap: 10px;
 }
 
-.ver-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.eyebrow-tag {
-  display: inline-block;
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: #7ef7e6;
-  font-weight: 700;
-  margin-bottom: 5px;
-}
-
-.panel-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.panel-sub {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: #bdd7f2;
-}
-
-.ver-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.ver-chart-wrap {
-  background: rgba(19, 53, 96, 0.86);
-  border: 1px solid rgba(104, 182, 250, 0.36);
-  border-radius: 10px;
-  padding: 12px 14px 8px;
+.tm-versions-card .ui-ch {
+  margin-bottom: 0;
 }
 
 .ver-chart-title {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 13px;
-  color: #eef6ff;
-  margin-bottom: 6px;
+  gap: 10px;
 }
 
-.ver-chart-title small {
-  color: #b5d2ef;
-  font-size: 12px;
+.ver-chart-title .ui-lbl {
+  margin: 0;
 }
 
 .ver-chart-canvas {
   width: 100%;
-  height: 200px;
+  height: 190px;
 }
 
-.timeline-list {
+.ver-list {
   display: flex;
   flex-direction: column;
+  gap: 8px;
 }
 
-.timeline-item {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  gap: 10px;
-}
-
-.timeline-rail {
+.ver-row {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding-top: 16px;
-}
-
-.timeline-dot {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: #60a5fa;
-  border: 2px solid #163b69;
-  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.45);
-  flex: none;
-}
-
-.timeline-item.is-active .timeline-dot {
-  background: #67f3dc;
-  box-shadow: 0 0 12px rgba(103, 243, 220, 0.85);
-}
-
-.timeline-line {
-  width: 2px;
-  flex: 1;
-  margin-top: 4px;
-  background: linear-gradient(180deg, rgba(110, 200, 255, 0.55), rgba(110, 200, 255, 0.16));
-}
-
-.timeline-card {
-  margin-bottom: 10px;
-  padding: 12px 15px;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 8px 6px 12px;
   border-radius: 10px;
-  background: rgba(24, 64, 114, 0.8);
-  border: 1px solid rgba(104, 178, 246, 0.38);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  border: 1px solid var(--line);
+  background: var(--inset);
 }
 
-.timeline-item.is-active .timeline-card {
-  border-color: rgba(103, 243, 220, 0.72);
-  background: linear-gradient(155deg, rgba(28, 86, 130, 0.9), rgba(20, 62, 102, 0.94));
+.ver-row.on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
 }
 
-.timeline-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.timeline-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.ver-badge {
+.ver-id {
   font-size: 14px;
-  font-weight: 700;
-  color: #ffffff;
-  font-variant-numeric: tabular-nums;
+  min-width: 2.6em;
 }
 
-.method-tag,
-.latest-tag {
-  font-size: 11.5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-weight: 600;
+.ver-row.on .ver-id {
+  color: var(--accent-text);
 }
 
-.method-initial {
-  background: rgba(148, 163, 184, 0.24);
-  color: #e2e8f0;
-}
-.method-manual {
-  background: rgba(96, 165, 250, 0.26);
-  color: #dbeafe;
-}
-.method-auto {
-  background: rgba(94, 234, 212, 0.24);
-  color: #99f6e4;
-}
-
-.latest-tag {
-  background: rgba(16, 185, 129, 0.26);
-  color: #a7f3d0;
-  border: 1px solid rgba(110, 231, 183, 0.55);
+.ver-num {
+  white-space: nowrap;
 }
 
 .ver-time {
-  font-size: 12.5px;
-  color: #b5d2ef;
-  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.timeline-actions {
+.ver-acts {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+
+.ver-acts .ui-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.ver-foot {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 30px;
 }
 
-.timeline-metrics {
+.ver-pages {
+  margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 18px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  color: #cbe3fa;
-  font-variant-numeric: tabular-nums;
-}
-
-.timeline-metrics b {
-  color: #ffffff;
-}
-
-.accent-teal {
-  color: #7ef7e6 !important;
+  gap: 6px;
 }
 
 .ver-empty {
   padding: 24px 0;
   text-align: center;
-  color: #b5d2ef;
 }
 
-.ver-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-.page-label {
-  font-size: 12.5px;
-  color: #cbe3fa;
-  font-variant-numeric: tabular-nums;
+@media (max-width: 1500px) {
+  .ver-time {
+    display: none;
+  }
 }
 </style>

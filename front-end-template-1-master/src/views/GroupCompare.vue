@@ -1,5 +1,8 @@
 <template>
   <main class="gc-stage">
+    <div class="ui-ph">
+      <div><div class="ui-crumb"><b>06</b> / GROUP COMPARE</div><h1>分组对比</h1></div>
+    </div>
     <!-- 顶部观测控制条（单行 52px，对齐首页深海科技质感） -->
     <header class="cmd-bar corner-box">
       <div class="bar-left">
@@ -180,7 +183,7 @@
                 <td class="td-name" :title="r.name">{{ r.name }}</td>
                 <td v-for="(u, i) in appliedUnits" :key="u.key">
                   <div class="cell-line">
-                    <button class="drill-num" :style="{ color: u.color }" @click="drill(i, r)">
+                    <button class="drill-num" :style="{ '--c': u.color }" @click="drill(i, r)">
                       {{ r.counts[i].toLocaleString() }}
                     </button>
                     <span class="cell-pct">{{ shareText(r.shares[i], denomOf(i)) }}</span>
@@ -365,7 +368,7 @@
                 v-for="(g, i) in groups"
                 :key="g.id"
                 :class="['dcard', { off: !g.enabled, zero: g.enabled && g.previewTotal === 0 }]"
-                :style="{ '--c': colorOf(i) }"
+                :style="{ '--c': colorVar(i) }"
               >
                 <div class="dcard-head">
                   <button class="sw" :aria-pressed="g.enabled" @click="toggleGroupEnabled(g)"><i></i></button>
@@ -507,7 +510,7 @@
                   'dcard',
                   { off: !b.enabled, zero: b.enabled && (b.previewTotal === 0 || !b.batchIds.length) }
                 ]"
-                :style="{ '--c': colorOf(i) }"
+                :style="{ '--c': colorVar(i) }"
               >
                 <div class="dcard-head">
                   <button class="sw" :aria-pressed="b.enabled" @click="toggleBatchEnabled(b)"><i></i></button>
@@ -620,13 +623,39 @@
 import * as echarts from "echarts";
 import CaseList from "../components/CaseList.vue";
 import { get, post, scopeName, labels, ages, errorText } from "../api/tcm";
+import { theme } from "@/theme";
+import { readTokens, alpha, tooltipStyle } from "@/theme/chart";
 
-const COLORS = ["#66ede2", "#fbbf24", "#60a5fa", "#fb7185", "#c084fc"];
-const STACK_PALETTE = ["#66ede2", "#38bdf8", "#fbbf24", "#fb923c", "#f472b6", "#a78bfa"];
 const LETTERS = ["A", "B", "C", "D", "E"];
-const INK = "#ffffff";
-const MUTED = "#e2f1ff";
-const GRID = "rgba(70, 138, 217, 0.22)";
+const GROUP_SLOTS = ["p4", "p3", "p1", "p7", "p2"];
+// 图表颜色随日/夜主题变化：每次绘制前由 applyChartTheme() 从 CSS 变量读取
+let T = {};
+let COLORS = [];
+let STACK_PALETTE = [];
+let INK = "";
+let MUTED = "";
+let GRID = "";
+let SURFACE = "";
+let HALO = "";
+let POINTER = "";
+let HEAT = [];
+function applyChartTheme(el) {
+  T = readTokens(el);
+  // 组 A–E：蓝 / 橙 / 紫 / 琥珀 / 青 —— 该顺序已通过色盲相邻对检验（日、夜两套）
+  COLORS = GROUP_SLOTS.map((k) => T[k]);
+  STACK_PALETTE = [T.p1, T.p2, T.p3, T.p4, T.p5, T.p6];
+  INK = T.text;
+  MUTED = T.muted;
+  GRID = alpha(T.line);
+  SURFACE = T.popover;
+  HALO = T.popover;
+  POINTER = alpha(T.accent, 0.35);
+  HEAT = [T.h1, T.h2, T.h3, T.h4].map((c) => alpha(c));
+}
+// 热力格文字：浅格用深字、深格用浅字（与首页热力图相同的 --h-ink / --h4-ink）
+function heatInk(v, max) {
+  return { color: max > 0 && v / max >= 0.5 ? T["h4-ink"] : T["h-ink"] };
+}
 
 const FILTER_CATEGORIES = ["syndrome", "formula", "western", "symptom", "herb"];
 const HERB_BAND_LABELS = ["1–8味", "9–15味", "16–22味", "23味以上"];
@@ -682,6 +711,7 @@ export default {
   components: { CaseList },
   data() {
     return {
+      theme,
       labels,
       ages,
       presets: PRESETS,
@@ -1016,6 +1046,9 @@ export default {
     },
   },
   watch: {
+    "theme.mode"() {
+      this.$nextTick(this.onThemeChange);
+    },
     "$route.query.mode"(mode) {
       this.switchMode(mode === "batches" ? "batches" : "groups");
     },
@@ -1041,8 +1074,18 @@ export default {
     letter(i) {
       return LETTERS[i] || String(i + 1);
     },
+    // 图表用实际色值；模板里用 CSS 变量，切换日/夜时无需重绘即可更新
     colorOf(i) {
+      if (!COLORS.length) applyChartTheme(document.documentElement);
       return COLORS[i % COLORS.length];
+    },
+    colorVar(i) {
+      return `var(--${GROUP_SLOTS[i % GROUP_SLOTS.length]})`;
+    },
+    onThemeChange() {
+      applyChartTheme(document.documentElement);
+      this.appliedUnits = this.appliedUnits.map((u) => ({ ...u, color: this.colorOf(LETTERS.indexOf(u.short)) }));
+      if (this.result) this.renderCharts();
     },
     makeGroup(id, customName, filterKey, filters) {
       return {
@@ -1637,6 +1680,7 @@ export default {
     initChart(ref) {
       const el = this.$refs[ref];
       if (!el) return null;
+      applyChartTheme(document.documentElement);
       if (this.charts[ref]) this.charts[ref].dispose();
       const chart = echarts.init(el);
       this.charts[ref] = chart;
@@ -1649,9 +1693,7 @@ export default {
       return {
         trigger,
         axisPointer: { type: "shadow" },
-        backgroundColor: "rgba(8, 24, 48, 0.96)",
-        borderColor: "#468ad9",
-        textStyle: { color: "#ffffff", fontSize: 13 },
+        ...tooltipStyle(T),
       };
     },
     tipLines(row) {
@@ -1691,7 +1733,7 @@ export default {
       const rows = this.chartRows.slice(0, 5);
       if (!chart || !rows.length) return;
       const units = this.appliedUnits;
-      const lineColors = ["#66ede2", "#fbbf24", "#60a5fa", "#fb7185", "#c084fc"];
+      const lineColors = COLORS;
       const peak = Math.max(...rows.flatMap((r) => r.shares), 1);
       const maxY = Math.ceil((peak * 1.18) / 5) * 5;
       const self = this;
@@ -1702,7 +1744,7 @@ export default {
           textStyle: { color: INK },
           tooltip: {
             ...this.baseTooltip("axis"),
-            axisPointer: { type: "line", lineStyle: { color: "rgba(112,222,252,0.35)" } },
+            axisPointer: { type: "line", lineStyle: { color: POINTER } },
             formatter: (p) => {
               const gIdx = p[0].dataIndex;
               const u = units[gIdx];
@@ -1750,7 +1792,7 @@ export default {
             symbolSize: 8,
             data: units.map((_, i) => Number(r.shares[i].toFixed(2))),
             lineStyle: { color: lineColors[k], width: 2.5 },
-            itemStyle: { color: lineColors[k], borderColor: "#081833", borderWidth: 1.5 },
+            itemStyle: { color: lineColors[k], borderColor: SURFACE, borderWidth: 1.5 },
           })),
         },
         true
@@ -1779,7 +1821,7 @@ export default {
       );
       const points = rows.map((r, idx) => {
         const diff = r.shares[0] - r.shares[1];
-        const color = Math.abs(diff) < 0.8 ? "#c8e6ff" : diff > 0 ? uA.color : uB.color;
+        const color = Math.abs(diff) < 0.8 ? T.n2 : diff > 0 ? uA.color : uB.color;
         const size = 10 + Math.sqrt(r.total / maxTotal) * 20;
         return {
           value: [Number(r.shares[0].toFixed(2)), Number(r.shares[1].toFixed(2)), r.total, idx],
@@ -1788,16 +1830,16 @@ export default {
           itemStyle: {
             color,
             opacity: 0.86,
-            borderColor: "#06182c",
+            borderColor: SURFACE,
             borderWidth: 1.5,
           },
           label: {
             show: topLabelSet.has(r.value),
             position: diff >= 0 ? "right" : "top",
             formatter: () => (r.name.length > 8 ? r.name.slice(0, 8) + "…" : r.name),
-            color: "#ffffff",
+            color: INK,
             fontSize: 12,
-            textBorderColor: "rgba(6, 20, 42, 0.85)",
+            textBorderColor: HALO,
             textBorderWidth: 2,
             distance: 5,
           },
@@ -1819,7 +1861,7 @@ export default {
                   : diff > 0
                   ? `${uA.label} 显著偏高 (+${diff.toFixed(2)}pp)`
                   : `${uB.label} 显著偏高 (+${(-diff).toFixed(2)}pp)`;
-              return `<b>${r.name}</b><br/>${this.tipLines(r)}<br/><span style="color:#fbbf24">${bias}</span>`;
+              return `<b>${r.name}</b><br/>${this.tipLines(r)}<br/><span style="color:${T["accent-text"]}">${bias}</span>`;
             },
           },
           grid: { left: 60, right: 34, top: 26, bottom: 48 },
@@ -1828,7 +1870,7 @@ export default {
             name: `${uA.label} (%)`,
             nameLocation: "middle",
             nameGap: 26,
-            nameTextStyle: { color: "#ffffff", fontSize: 12.5, fontWeight: 600 },
+            nameTextStyle: { color: INK, fontSize: 12.5, fontWeight: 600 },
             min: 0,
             max: bound,
             axisLabel: { color: MUTED, fontSize: 12, formatter: (v) => v + "%" },
@@ -1837,7 +1879,7 @@ export default {
           yAxis: {
             type: "value",
             name: `${uB.label} (%)`,
-            nameTextStyle: { color: "#ffffff", fontSize: 12.5, fontWeight: 600 },
+            nameTextStyle: { color: INK, fontSize: 12.5, fontWeight: 600 },
             min: 0,
             max: bound,
             axisLabel: { color: MUTED, fontSize: 12, formatter: (v) => v + "%" },
@@ -1850,8 +1892,8 @@ export default {
               markLine: {
                 silent: true,
                 symbol: "none",
-                lineStyle: { type: "dashed", color: "rgba(226, 241, 255, 0.5)", width: 1.5 },
-                label: { formatter: "共性基准线 (A = B)", color: "#ffffff", fontSize: 12, position: "insideEndTop" },
+                lineStyle: { type: "dashed", color: alpha(T.muted, 0.6), width: 1.5 },
+                label: { formatter: "共性基准线 (A = B)", color: INK, fontSize: 12, position: "insideEndTop" },
                 data: [[{ coord: [0, 0] }, { coord: [bound, bound] }]],
               },
             },
@@ -1883,11 +1925,11 @@ export default {
           textStyle: { color: INK },
           tooltip: {
             ...this.baseTooltip("axis"),
-            axisPointer: { type: "line", lineStyle: { color: "rgba(112,222,252,0.28)", width: 1 } },
+            axisPointer: { type: "line", lineStyle: { color: POINTER, width: 1 } },
             formatter: (p) => {
               const r = rows[p[0].dataIndex];
               const diff = r.shares[0] - r.shares[1];
-              return `<b>${r.name}</b><br/>${this.tipLines(r)}<br/><span style="color:#fbbf24">差值（A − B）：${diff >= 0 ? "+" : ""}${diff.toFixed(2)} pp</span>`;
+              return `<b>${r.name}</b><br/>${this.tipLines(r)}<br/><span style="color:${T["accent-text"]}">差值（A − B）：${diff >= 0 ? "+" : ""}${diff.toFixed(2)} pp</span>`;
             },
           },
           legend: {
@@ -1936,7 +1978,7 @@ export default {
                         x: rightX + 10,
                         y,
                         text: (diff >= 0 ? "+" : "") + diff.toFixed(1) + "pp",
-                        fill: "#ffffff",
+                        fill: INK,
                         font: "600 12.5px system-ui, Microsoft YaHei",
                         textVerticalAlign: "middle",
                       },
@@ -1953,7 +1995,7 @@ export default {
               symbolSize: 12,
               z: 3,
               data: rows.map((r, idx) => [Number(r.shares[i].toFixed(2)), idx]),
-              itemStyle: { color: u.color, opacity: this.opacityFor(i), borderColor: "#081833", borderWidth: 2 },
+              itemStyle: { color: u.color, opacity: this.opacityFor(i), borderColor: SURFACE, borderWidth: 2 },
             })),
           ],
         },
@@ -2016,7 +2058,8 @@ export default {
       const data = [];
       rows.forEach((r, yIdx) => {
         units.forEach((_, xIdx) => {
-          data.push({ value: [xIdx, yIdx, Number(r.shares[xIdx].toFixed(2))], itemStyle: { opacity: this.opacityFor(xIdx) } });
+          const share = Number(r.shares[xIdx].toFixed(2));
+          data.push({ value: [xIdx, yIdx, share], label: heatInk(share, maxVal), itemStyle: { opacity: this.opacityFor(xIdx) } });
         });
       });
       const self = this;
@@ -2053,7 +2096,7 @@ export default {
             itemHeight: 130,
             text: ["高", "0%"],
             textStyle: { color: INK, fontSize: 12 },
-            inRange: { color: ["#0f2547", "#164e63", "#0284c7", "#0ea5e9", "#f59e0b"] },
+            inRange: { color: HEAT },
           },
           series: [
             {
@@ -2063,12 +2106,10 @@ export default {
                 show: true,
                 fontSize: 12.5,
                 fontWeight: 700,
-                color: "#ffffff",
-                textBorderColor: "rgba(6, 20, 42, 0.85)",
-                textBorderWidth: 2,
+                color: T["h-ink"],
                 formatter: (p) => p.value[2].toFixed(1) + "%",
               },
-              itemStyle: { borderColor: "#081833", borderWidth: 2, borderRadius: 4 },
+              itemStyle: { borderColor: SURFACE, borderWidth: 2, borderRadius: 4 },
             },
           ],
         },
@@ -2115,7 +2156,7 @@ export default {
             data: rows.map((r) => (r.name.length > 13 ? r.name.slice(0, 13) + "…" : r.name)),
             inverse: true,
             axisTick: { show: false },
-            axisLine: { lineStyle: { color: "rgba(112,222,252,0.35)" } },
+            axisLine: { lineStyle: { color: POINTER } },
             axisLabel: { color: INK, fontSize: 13 },
           },
           series: others.map((o) => ({
@@ -2167,7 +2208,7 @@ export default {
           textStyle: { color: INK },
           tooltip: {
             ...this.baseTooltip("axis"),
-            axisPointer: { type: "line", lineStyle: { color: "rgba(112,222,252,0.4)" } },
+            axisPointer: { type: "line", lineStyle: { color: POINTER } },
             formatter: (p) => {
               const b = p[0].dataIndex;
               return (
@@ -2219,7 +2260,7 @@ export default {
                 ? {
                     color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
                       { offset: 0, color: u.color },
-                      { offset: 1, color: "rgba(8, 24, 51, 0)" },
+                      { offset: 1, color: alpha(u.color, 0) },
                     ]),
                     opacity: this.opacityFor(i) * 0.24,
                   }
@@ -2235,7 +2276,8 @@ export default {
       const profiles = (this.result && this.result.profiles) || [];
       if (!chart || !profiles.length) return;
       const units = this.appliedUnits;
-      const bmiColors = ["#38bdf8", "#34d399", "#fbbf24", "#fb7185"];
+      // 偏瘦 / 正常 / 超重 / 肥胖：沿用状态色（正常 = ok）
+      const bmiColors = [T.info, T.ok, T.warn, T.bad];
       const matrices = profiles.map((p) => {
         const raw = p.bmiBands || [0, 0, 0, 0];
         const sum = raw.reduce((a, b) => a + b, 0);
@@ -2282,8 +2324,8 @@ export default {
               show: true,
               fontSize: 11.5,
               fontWeight: 700,
-              color: "#ffffff",
-              textBorderColor: "rgba(6, 20, 42, 0.82)",
+              color: INK,
+              textBorderColor: HALO,
               textBorderWidth: 2,
               formatter: (p) => (p.value >= 12 ? p.value.toFixed(0) + "%" : ""),
             },
@@ -2383,9 +2425,10 @@ export default {
         };
       });
       const cats = [
-        { name: "女", color: "#f472b6" },
-        { name: "男", color: "#66ede2" },
-        { name: "未知", color: "#64748b" },
+        // 与首页一致：女 = 蓝（p4）、男 = 橙（p3）、未知 = 中性
+        { name: "女", color: T.p4 },
+        { name: "男", color: T.p3 },
+        { name: "未知", color: T.n2 },
       ];
 
       if (units.length <= 3) {
@@ -2413,8 +2456,8 @@ export default {
               left: centers[i][0],
               top: "39%",
               textAlign: "center",
-              textStyle: { color: "#ffffff", fontSize: n === 2 ? 16 : 14, fontWeight: 700 },
-              subtextStyle: { color: "#e2f1ff", fontSize: 11.5, fontWeight: 600 },
+              textStyle: { color: INK, fontSize: n === 2 ? 16 : 14, fontWeight: 700 },
+              subtextStyle: { color: MUTED, fontSize: 11.5, fontWeight: 600 },
               itemGap: 4,
             })),
             series: units.map((u, i) => ({
@@ -2424,7 +2467,7 @@ export default {
               radius,
               avoidLabelOverlap: false,
               label: { show: false },
-              itemStyle: { borderColor: "#081833", borderWidth: 2, opacity: this.opacityFor(i) },
+              itemStyle: { borderColor: SURFACE, borderWidth: 2, opacity: this.opacityFor(i) },
               data: cats
                 .map((c, k) => ({ name: c.name, value: rows[i].raw[k], itemStyle: { color: c.color } }))
                 .filter((d) => d.value > 0),
@@ -2455,8 +2498,8 @@ export default {
               show: true,
               fontSize: 11.5,
               fontWeight: 700,
-              color: "#ffffff",
-              textBorderColor: "rgba(6, 20, 42, 0.82)",
+              color: INK,
+              textBorderColor: HALO,
               textBorderWidth: 2,
               formatter: (p) => (p.value >= 12 ? p.value.toFixed(0) + "%" : ""),
             },
@@ -2502,9 +2545,9 @@ export default {
               radius: "65%",
               splitNumber: 4,
               indicator: fields.map((name) => ({ name, max: 100 })),
-              axisName: { color: "#ffffff", fontSize: 12 },
+              axisName: { color: INK, fontSize: 12 },
               splitLine: { lineStyle: { color: GRID } },
-              splitArea: { areaStyle: { color: ["rgba(18,44,85,0.45)", "rgba(8,24,51,0.35)"] } },
+              splitArea: { areaStyle: { color: [alpha(T.inset), "transparent"] } },
               axisLine: { lineStyle: { color: GRID } },
             },
             series: [
@@ -2528,7 +2571,7 @@ export default {
 
       const data = [];
       fields.forEach((_, yIdx) => {
-        rows.forEach((r, xIdx) => data.push([xIdx, yIdx, r.pcts[yIdx]]));
+        rows.forEach((r, xIdx) => data.push({ value: [xIdx, yIdx, r.pcts[yIdx]], label: heatInk(r.pcts[yIdx], 100) }));
       });
       chart.setOption(
         {
@@ -2541,7 +2584,7 @@ export default {
           grid: { left: 74, right: 12, top: 26, bottom: 10 },
           xAxis: { type: "category", position: "top", data: units.map((u) => u.short), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: INK, fontSize: 12.5, fontWeight: 700 } },
           yAxis: { type: "category", data: fields, inverse: true, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: INK, fontSize: 11.5 } },
-          visualMap: { show: false, min: 0, max: 100, inRange: { color: ["#0f2547", "#164e63", "#0284c7", "#0ea5e9"] } },
+          visualMap: { show: false, min: 0, max: 100, inRange: { color: HEAT } },
           series: [
             {
               type: "heatmap",
@@ -2550,12 +2593,10 @@ export default {
                 show: true,
                 fontSize: 11.5,
                 fontWeight: 700,
-                color: "#ffffff",
-                textBorderColor: "rgba(6, 20, 42, 0.85)",
-                textBorderWidth: 2,
+                color: T["h-ink"],
                 formatter: (p) => p.value[2].toFixed(0) + "%",
               },
-              itemStyle: { borderColor: "#081833", borderWidth: 2, borderRadius: 3 },
+              itemStyle: { borderColor: SURFACE, borderWidth: 2, borderRadius: 3 },
             },
           ],
         },
@@ -2573,7 +2614,7 @@ export default {
         for (let j = 0; j < mat.length; j++) {
           const val = mat[i][j];
           const ratio = i === j ? 100 : mat[i][i] ? (val / mat[i][i]) * 100 : 0;
-          data.push({ value: [j, i, i === j ? -1 : val], raw: val, ratio, isDiag: i === j });
+          data.push({ value: [j, i, i === j ? -1 : val], raw: val, ratio, isDiag: i === j, label: heatInk(i === j ? 0 : val, maxOff) });
         }
       }
       chart.setOption(
@@ -2593,7 +2634,7 @@ export default {
           grid: { left: 74, right: 12, top: 28, bottom: 10 },
           xAxis: { type: "category", position: "top", data: units.map((u) => u.short), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: INK, fontSize: 12.5, fontWeight: 700 } },
           yAxis: { type: "category", data: units.map((u) => u.label), inverse: true, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: INK, fontSize: 11.5, width: 66, overflow: "truncate" } },
-          visualMap: { show: false, min: 0, max: maxOff, inRange: { color: ["#0f2547", "#0369a1", "#0ea5e9", "#f59e0b"] } },
+          visualMap: { show: false, min: 0, max: maxOff, inRange: { color: HEAT } },
           series: [
             {
               type: "heatmap",
@@ -2602,12 +2643,10 @@ export default {
                 show: true,
                 fontSize: 12,
                 fontWeight: 700,
-                color: "#ffffff",
-                textBorderColor: "rgba(6, 20, 42, 0.85)",
-                textBorderWidth: 2,
+                color: T["h-ink"],
                 formatter: (p) => (p.data.isDiag ? p.data.raw : p.data.raw ? `${p.data.raw}\n(${p.data.ratio.toFixed(0)}%)` : "0"),
               },
-              itemStyle: { borderColor: "#081833", borderWidth: 2, borderRadius: 4 },
+              itemStyle: { borderColor: SURFACE, borderWidth: 2, borderRadius: 4 },
             },
           ],
         },
@@ -2664,7 +2703,7 @@ export default {
               value: u.short,
               symbolSize: 26,
               itemStyle: { color: u.color },
-              label: { color: "#06192e", fontSize: 10, fontWeight: 800 },
+              label: { color: INK, fontSize: 10, fontWeight: 700, textBorderColor: HALO, textBorderWidth: 2 },
             });
           }
         };
@@ -2699,9 +2738,9 @@ export default {
               type: "slider",
               height: 16,
               bottom: 22,
-              borderColor: "rgba(70,138,217,0.35)",
-              fillerColor: "rgba(102,237,226,0.18)",
-              handleStyle: { color: "#66ede2" },
+              borderColor: alpha(T.line2),
+              fillerColor: alpha(T.accent, 0.15),
+              handleStyle: { color: T.accent },
               textStyle: { color: MUTED, fontSize: 9 },
               startValue: startIdx,
               endValue: endIdx,
@@ -2720,7 +2759,7 @@ export default {
               const idx = p[0].dataIndex;
               const v = list[idx];
               const owners = ownersByIdx[idx];
-              const ownerLine = owners && owners.length ? `<br/><span style="color:#66ede2">所属对比组：${owners.join("、")}</span>` : "";
+              const ownerLine = owners && owners.length ? `<br/><span style="color:${T["accent-text"]}">所属对比组：${owners.join("、")}</span>` : "";
               return (
                 `<b>批次 ${v.versionId}</b>（${v.completedAt.replace("T", " ").slice(5, 16)}）<br/>` +
                 `本批新增：<b>${v.inserted.toLocaleString()}</b> 条<br/>` +
@@ -2728,15 +2767,9 @@ export default {
               );
             },
           },
-          legend: {
-            data: ["本批新增", "累计"],
-            bottom: 0,
-            itemWidth: 10,
-            itemHeight: 8,
-            textStyle: { color: INK, fontSize: 11.5 },
-          },
+          // 单轴：只画每批新增（颜色 = 所属对比组），累计总量放在提示框里，避免双轴误读
           dataZoom,
-          grid: { left: 44, right: 48, top: 18, bottom: needZoom ? 56 : 36, containLabel: true },
+          grid: { left: 44, right: 18, top: 18, bottom: needZoom ? 44 : 14, containLabel: true },
           xAxis: {
             type: "category",
             boundaryGap: !isLargeScale,
@@ -2745,10 +2778,7 @@ export default {
             axisLine: { lineStyle: { color: GRID } },
             axisLabel: { color: INK, fontSize: 11.5 },
           },
-          yAxis: [
-            { type: "value", axisLabel: { color: MUTED, fontSize: 11 }, splitLine: { lineStyle: { color: GRID } } },
-            { type: "value", axisLabel: { color: MUTED, fontSize: 11 }, splitLine: { show: false } },
-          ],
+          yAxis: { type: "value", min: 0, axisLabel: { color: MUTED, fontSize: 11 }, splitLine: { lineStyle: { color: GRID } } },
           series: [
             isLargeScale
               ? {
@@ -2756,8 +2786,9 @@ export default {
                   type: "line",
                   symbol: "none",
                   data: list.map((v) => v.inserted),
-                  lineStyle: { color: "#60a5fa", width: 1.6 },
-                  itemStyle: { color: "#60a5fa" },
+                  lineStyle: { color: T.q, width: 1.6 },
+                  itemStyle: { color: T.q },
+                  markArea: markAreas.length ? { silent: true, data: markAreas } : undefined,
                 }
               : {
                   name: "本批新增",
@@ -2765,22 +2796,10 @@ export default {
                   barMaxWidth: 20,
                   data: list.map((v, idx) => ({
                     value: v.inserted,
-                    itemStyle: { color: colorByIdx[idx] || "#28507a", borderRadius: [3, 3, 0, 0] },
+                    itemStyle: { color: colorByIdx[idx] || T.n2, borderRadius: [3, 3, 0, 0] },
                   })),
+                  markArea: markAreas.length ? { silent: true, data: markAreas } : undefined,
                 },
-            {
-              name: "累计",
-              type: "line",
-              yAxisIndex: 1,
-              symbol: isLargeScale ? "none" : "circle",
-              symbolSize: 5,
-              data: list.map((v) => v.total),
-              lineStyle: { color: "#fbbf24", width: 2 },
-              itemStyle: { color: "#fbbf24" },
-              areaStyle: isLargeScale ? { color: "rgba(251, 191, 36, 0.12)" } : undefined,
-              markArea: markAreas.length ? { silent: true, data: markAreas } : undefined,
-              markPoint: isLargeScale && markPoints.length ? { data: markPoints } : undefined,
-            },
           ],
         },
         true
@@ -2805,13 +2824,13 @@ export default {
 <style scoped>
 /* ========== 首页同款深海科技单屏观测台（保留动态星空） ========== */
 .gc-stage {
-  --ink: var(--work-text);
   --muted: var(--work-muted);
   --cyan: var(--work-accent);
-  --sky: #70defc;
+  --sky: var(--accent-text);
   --border: var(--work-line);
   --panel-bg: var(--work-panel);
-  height: calc(100vh - var(--page-frame-vertical-space, 96px));
+  /* 一屏放下：视口 − 顶栏 60 − 主区上下内边距 46 − 2px 余量 */
+  height: calc(100vh - 108px);
   min-height: 580px;
   width: min(1540px, 100%);
   margin: 0 auto;
@@ -2819,8 +2838,8 @@ export default {
   flex-direction: column;
   gap: 11px;
   overflow: hidden;
-  color: var(--ink);
-  font: 13px/1.45 "Microsoft YaHei", system-ui, sans-serif;
+  color: var(--text);
+  font: 13px/1.45 var(--sans);
 }
 .gc-stage *,
 .gc-stage *::before,
@@ -2856,8 +2875,8 @@ export default {
   display: inline-flex;
   padding: 2px;
   border-radius: 4px;
-  background: rgba(10, 29, 54, 0.85);
-  border: 1px solid #2d668f;
+  background: var(--inset);
+  border: 1px solid var(--line2);
 }
 .mode-pill button {
   border: 0;
@@ -2871,8 +2890,8 @@ export default {
   cursor: pointer;
 }
 .mode-pill button[aria-pressed="true"] {
-  background: #215c80;
-  color: #effaff;
+  background: var(--inset);
+  color: var(--text);
 }
 .mini-select {
   display: inline-flex;
@@ -2882,9 +2901,9 @@ export default {
   color: var(--muted);
 }
 .mini-select select {
-  border: 1px solid #366e96;
-  background: #0e2845;
-  color: #e3f6ff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   border-radius: 4px;
   padding: 4px 8px;
   font: inherit;
@@ -2913,8 +2932,8 @@ export default {
   gap: 6px;
   padding: 4px 7px 4px 9px;
   border-radius: 4px;
-  background: rgba(13, 36, 65, 0.85);
-  border: 1px solid rgba(70, 138, 217, 0.38);
+  background: var(--inset);
+  border: 1px solid var(--line);
   cursor: pointer;
   transition: 0.16s;
   font-size: 12px;
@@ -2922,7 +2941,7 @@ export default {
 .gchip:hover,
 .gchip.focused {
   border-color: var(--c);
-  background: rgba(20, 52, 90, 0.92);
+  background: var(--inset);
 }
 .gchip.dimmed {
   opacity: 0.35;
@@ -2935,7 +2954,7 @@ export default {
 }
 .gchip-name {
   font-weight: 600;
-  color: #effaff;
+  color: var(--text);
   max-width: 110px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2948,7 +2967,7 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 .gchip-star {
-  border: 1px solid rgba(112, 222, 252, 0.28);
+  border: 1px solid var(--line);
   background: transparent;
   color: var(--muted);
   border-radius: 3px;
@@ -2957,16 +2976,16 @@ export default {
   cursor: pointer;
 }
 .gchip-star.on {
-  background: rgba(102, 237, 226, 0.2);
+  background: var(--accent-soft);
   border-color: var(--cyan);
   color: var(--cyan);
   font-weight: 700;
 }
 .gchip-edit {
   flex: none;
-  border: 1px dashed #4796e8;
-  background: rgba(24, 65, 107, 0.45);
-  color: #70defc;
+  border: 1px dashed var(--line2);
+  background: var(--inset);
+  color: var(--accent-text);
   border-radius: 4px;
   padding: 4px 10px;
   font: inherit;
@@ -2975,14 +2994,14 @@ export default {
   cursor: pointer;
 }
 .gchip-edit:hover {
-  background: #215c80;
-  color: #fff;
+  background: var(--inset);
+  color: var(--text);
 }
 
 .act-btn {
-  border: 1px solid #366e96;
-  background: #12344f;
-  color: #e3f6ff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   border-radius: 4px;
   padding: 5px 11px;
   font: inherit;
@@ -2990,22 +3009,22 @@ export default {
   cursor: pointer;
 }
 .act-btn:hover:not(:disabled) {
-  background: #215c80;
-  border-color: #5bb6dc;
+  background: var(--inset);
+  border-color: var(--line2);
 }
 .primary-btn {
   border: 0;
   border-radius: 4px;
   padding: 5px 13px;
-  background: linear-gradient(105deg, #73efd9, #60c6f1);
-  color: #061d32;
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
+  color: var(--ink);
   font: inherit;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
 .primary-btn:hover:not(:disabled) {
-  background: #a2f4f0;
+  background: var(--accent);
 }
 .primary-btn:disabled,
 .act-btn:disabled {
@@ -3020,9 +3039,9 @@ export default {
   align-items: center;
   padding: 7px 12px;
   border-radius: 4px;
-  background: rgba(244, 63, 94, 0.18);
-  border: 1px solid rgba(244, 63, 94, 0.5);
-  color: #fecdd3;
+  background: var(--bad-soft);
+  border: 1px solid var(--bad);
+  color: var(--bad);
   font-size: 12px;
 }
 .toast-err button {
@@ -3059,7 +3078,7 @@ export default {
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
-  border-bottom: 1px solid rgba(59, 158, 195, 0.55);
+  border-bottom: 1px solid var(--line2);
   background: var(--work-heading);
 }
 .panel-strip.compact {
@@ -3076,21 +3095,21 @@ export default {
   margin: 0;
   font-size: 15.5px;
   font-weight: 700;
-  color: #effaff;
+  color: var(--text);
   white-space: nowrap;
 }
 .panel-strip h3 {
   margin: 0;
   font-size: 13.5px;
   font-weight: 700;
-  color: #effaff;
+  color: var(--text);
   white-space: nowrap;
 }
 .auto-pill {
   font-size: 11px;
-  color: #fde68a;
-  background: rgba(245, 158, 11, 0.18);
-  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: var(--warn);
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
   padding: 1px 7px;
   border-radius: 3px;
   white-space: nowrap;
@@ -3099,9 +3118,9 @@ export default {
 }
 .sub-tag {
   font-size: 10.5px;
-  color: #70defc;
-  background: rgba(13, 36, 62, 0.7);
-  border: 1px solid rgba(112, 222, 252, 0.35);
+  color: var(--accent-text);
+  background: var(--inset);
+  border: 1px solid var(--line);
   padding: 1px 6px;
   border-radius: 3px;
   cursor: help;
@@ -3111,8 +3130,8 @@ export default {
   display: inline-flex;
   padding: 2px;
   border-radius: 4px;
-  background: rgba(8, 24, 46, 0.78);
-  border: 1px solid #2d668f;
+  background: var(--inset);
+  border: 1px solid var(--line2);
 }
 .view-switch button {
   border: 0;
@@ -3126,8 +3145,8 @@ export default {
   cursor: pointer;
 }
 .view-switch button[aria-pressed="true"] {
-  background: #215c80;
-  color: #effaff;
+  background: var(--inset);
+  color: var(--text);
 }
 
 /* 紧凑工具行 */
@@ -3142,8 +3161,8 @@ export default {
   display: inline-flex;
   padding: 2px;
   border-radius: 4px;
-  background: rgba(10, 29, 54, 0.75);
-  border: 1px solid rgba(54, 110, 150, 0.65);
+  background: var(--inset);
+  border: 1px solid var(--line2);
 }
 .seg-mini button {
   border: 0;
@@ -3157,8 +3176,8 @@ export default {
   cursor: pointer;
 }
 .seg-mini button[aria-pressed="true"] {
-  background: #215c80;
-  color: #effaff;
+  background: var(--inset);
+  color: var(--text);
 }
 .seg-mini button:disabled {
   opacity: 0.3;
@@ -3178,9 +3197,9 @@ export default {
   color: var(--muted);
 }
 .tbl-search {
-  border: 1px solid #366e96;
-  background: #0d243e;
-  color: var(--ink);
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   border-radius: 4px;
   padding: 4px 9px;
   font: inherit;
@@ -3210,7 +3229,7 @@ export default {
 /* 明细表 */
 .table-scroll {
   overflow: auto;
-  border-top: 1px solid rgba(70, 138, 217, 0.25);
+  border-top: 1px solid var(--line);
 }
 .data-tbl {
   width: 100%;
@@ -3223,17 +3242,17 @@ export default {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: #0d2544;
+  background: var(--inset);
   text-align: left;
   padding: 7px 9px;
-  color: #aad2f3;
-  border-bottom: 1px solid rgba(70, 138, 217, 0.4);
+  color: var(--text2);
+  border-bottom: 1px solid var(--line2);
   white-space: nowrap;
 }
 .data-tbl th small {
   display: block;
   font-size: 10px;
-  color: #6b95bc;
+  color: var(--muted);
   font-weight: 400;
 }
 .th-flex {
@@ -3250,21 +3269,21 @@ export default {
   font-style: normal;
   font-size: 9.5px;
   color: var(--cyan);
-  background: rgba(102, 237, 226, 0.16);
+  background: var(--accent-soft);
   padding: 0 4px;
   border-radius: 3px;
 }
 .data-tbl td {
   padding: 6px 9px;
-  border-bottom: 1px solid rgba(50, 119, 157, 0.28);
+  border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
 .data-tbl tbody tr:hover td {
-  background: rgba(70, 138, 217, 0.12);
+  background: var(--info-soft);
 }
 .td-name {
   font-weight: 600;
-  color: #effaff;
+  color: var(--text);
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3281,8 +3300,20 @@ export default {
   background: none;
   padding: 0;
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
+  color: var(--text);
   cursor: pointer;
+}
+/* 数值用正文色，组别身份由前面的色点表示 */
+.drill-num::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--c);
+  vertical-align: 2px;
 }
 .drill-num:hover {
   text-decoration: underline;
@@ -3298,21 +3329,21 @@ export default {
   border-radius: 3px;
 }
 .cell-diff.pos {
-  color: #66ede2;
-  background: rgba(102, 237, 226, 0.14);
+  color: var(--accent-text);
+  background: var(--accent-soft);
 }
 .cell-diff.neg {
-  color: #fb7185;
-  background: rgba(244, 63, 94, 0.14);
+  color: var(--bad);
+  background: var(--bad-soft);
 }
 .cell-diff.flat {
-  color: #6b8eb2;
+  color: var(--muted);
 }
 .bar-track {
   height: 3px;
   margin-top: 4px;
   border-radius: 99px;
-  background: rgba(148, 163, 184, 0.16);
+  background: var(--inset);
 }
 .bar-track i {
   display: block;
@@ -3327,8 +3358,8 @@ export default {
   display: inline-block;
   padding: 1px 7px;
   border-radius: 3px;
-  background: rgba(251, 191, 36, 0.16);
-  color: #fbbf24;
+  background: var(--warn-soft);
+  color: var(--warn);
   font-weight: 700;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -3351,21 +3382,21 @@ export default {
 .metric-card {
   min-width: 0;
   padding: 9px 12px;
-  border: 1px solid rgba(64, 141, 194, 0.5);
+  border: 1px solid var(--line2);
   border-radius: 4px;
   background: var(--work-panel);
-  box-shadow: inset 0 1px rgba(112, 211, 255, 0.35);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 .metric-card.warn {
-  border-color: rgba(251, 191, 36, 0.55);
-  background: linear-gradient(145deg, rgba(64, 46, 18, 0.72), rgba(16, 35, 62, 0.92));
+  border-color: var(--warn);
+  background: var(--glass);
 }
 .metric-k {
   font-size: 11px;
-  color: #c2dff2;
+  color: var(--text2);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3379,25 +3410,25 @@ export default {
   font-variant-numeric: tabular-nums;
 }
 .metric-v.cyan {
-  color: #66ede2;
+  color: var(--accent-text);
 }
 .metric-v.blue {
-  color: #8bceff;
+  color: var(--accent-text);
 }
 .metric-s {
   font-size: 11px;
-  color: #9ec2e2;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .metric-s b {
-  color: #fbbf24;
+  color: var(--warn);
 }
 .fix-btn {
   border: 0;
-  background: rgba(251, 191, 36, 0.22);
-  color: #fde68a;
+  background: var(--warn-soft);
+  color: var(--warn);
   border-radius: 3px;
   padding: 1px 6px;
   font-size: 10px;
@@ -3416,8 +3447,8 @@ export default {
   gap: 5px;
 }
 .ptab {
-  border: 1px solid #2d668f;
-  background: rgba(13, 36, 62, 0.78);
+  border: 1px solid var(--line2);
+  background: var(--inset);
   color: var(--muted);
   border-radius: 3px;
   padding: 3px 9px;
@@ -3432,12 +3463,12 @@ export default {
 .ptab em {
   font-style: normal;
   font-size: 10px;
-  color: #fbbf24;
+  color: var(--warn);
 }
 .ptab.active {
-  background: #215c80;
-  border-color: #70defc;
-  color: #effaff;
+  background: var(--inset);
+  border-color: var(--line2);
+  color: var(--text);
 }
 .zoom-presets {
   margin-left: auto;
@@ -3445,8 +3476,8 @@ export default {
   gap: 3px;
 }
 .zoom-presets button {
-  border: 1px solid rgba(70, 138, 217, 0.35);
-  background: rgba(10, 29, 54, 0.7);
+  border: 1px solid var(--line);
+  background: var(--inset);
   color: var(--muted);
   border-radius: 3px;
   padding: 2px 6px;
@@ -3457,7 +3488,7 @@ export default {
 .zoom-presets button.on {
   border-color: var(--cyan);
   color: var(--cyan);
-  background: rgba(102, 237, 226, 0.14);
+  background: var(--accent-soft);
 }
 .batch-presets {
   display: flex;
@@ -3465,8 +3496,8 @@ export default {
   gap: 7px;
   padding: 8px 10px;
   border-radius: 4px;
-  background: rgba(10, 29, 54, 0.72);
-  border: 1px solid rgba(70, 138, 217, 0.32);
+  background: var(--inset);
+  border: 1px solid var(--line);
 }
 .bp-row {
   display: flex;
@@ -3492,9 +3523,9 @@ export default {
 .bp-search {
   flex: 1;
   min-width: 0;
-  border: 1px solid #2f6590;
-  background: #091e38;
-  color: #e3f6ff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   border-radius: 3px;
   padding: 2px 7px;
   font: inherit;
@@ -3508,7 +3539,7 @@ export default {
 .bp-ops button {
   border: 0;
   background: none;
-  color: #70defc;
+  color: var(--accent-text);
   font: inherit;
   font-size: 11px;
   cursor: pointer;
@@ -3525,12 +3556,12 @@ export default {
   overflow-y: auto;
   padding: 6px;
   border-radius: 4px;
-  background: rgba(8, 22, 42, 0.78);
-  border: 1px solid rgba(54, 110, 150, 0.45);
+  background: var(--inset);
+  border: 1px solid var(--line2);
 }
 .bp-chip {
-  border: 1px solid rgba(70, 138, 217, 0.35);
-  background: rgba(14, 38, 68, 0.7);
+  border: 1px solid var(--line);
+  background: var(--inset);
   color: var(--muted);
   border-radius: 3px;
   padding: 2px 8px;
@@ -3542,20 +3573,20 @@ export default {
 }
 .bp-chip:hover {
   border-color: var(--c);
-  color: #effaff;
+  color: var(--text);
 }
 .bp-chip.on {
-  background: rgba(33, 92, 128, 0.85);
+  background: var(--inset);
   border-color: var(--c);
-  color: #effaff;
+  color: var(--text);
   font-weight: 700;
   box-shadow: inset 0 0 0 1px var(--c);
 }
 .span-pill {
   font-size: 10.5px;
-  color: #70defc;
-  background: rgba(18, 52, 79, 0.85);
-  border: 1px solid rgba(112, 222, 252, 0.3);
+  color: var(--accent-text);
+  background: var(--inset);
+  border: 1px solid var(--line);
   padding: 2px 6px;
   border-radius: 3px;
   white-space: nowrap;
@@ -3581,8 +3612,8 @@ export default {
 .td-row {
   padding: 6px 9px;
   border-radius: 4px;
-  background: rgba(12, 34, 62, 0.72);
-  border: 1px solid rgba(70, 138, 217, 0.25);
+  background: var(--inset);
+  border: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -3596,7 +3627,7 @@ export default {
 .td-title {
   font-size: 12px;
   font-weight: 600;
-  color: #effaff;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3607,9 +3638,9 @@ export default {
   gap: 5px;
 }
 .td-pill {
-  border: 1px solid rgba(70, 138, 217, 0.35);
-  background: rgba(8, 24, 48, 0.85);
-  color: #cfe6ff;
+  border: 1px solid var(--line);
+  background: var(--inset);
+  color: var(--text);
   border-radius: 3px;
   padding: 2px 7px;
   font: inherit;
@@ -3621,7 +3652,7 @@ export default {
 }
 .td-pill:hover {
   border-color: var(--c);
-  color: #fff;
+  color: var(--text);
 }
 .td-dot {
   width: 6px;
@@ -3630,7 +3661,7 @@ export default {
   background: var(--c);
 }
 .td-pill b {
-  color: #effaff;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .empty-stage {
@@ -3645,7 +3676,7 @@ export default {
   position: fixed;
   inset: 0;
   z-index: 900;
-  background: rgba(3, 10, 24, 0.6);
+  background: var(--overlay);
   backdrop-filter: blur(4px);
   display: flex;
   justify-content: flex-end;
@@ -3653,9 +3684,9 @@ export default {
 .drawer-panel {
   width: min(490px, 94vw);
   height: 100vh;
-  background: linear-gradient(155deg, rgba(14, 34, 66, 0.96), rgba(7, 19, 40, 0.98));
-  border-left: 1px solid rgba(112, 222, 252, 0.38);
-  box-shadow: -20px 0 60px rgba(0, 0, 0, 0.55);
+  background: var(--popover);
+  border-left: 1px solid var(--line);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   padding: 16px 18px;
@@ -3666,12 +3697,12 @@ export default {
   align-items: flex-start;
   justify-content: space-between;
   padding-bottom: 10px;
-  border-bottom: 1px solid rgba(59, 158, 195, 0.45);
+  border-bottom: 1px solid var(--line2);
 }
 .drawer-head h2 {
   margin: 0;
   font-size: 16px;
-  color: #effaff;
+  color: var(--text);
 }
 .drawer-head p {
   margin: 3px 0 0;
@@ -3679,9 +3710,9 @@ export default {
   color: var(--muted);
 }
 .close-x {
-  border: 1px solid #366e96;
-  background: #12344f;
-  color: #dff1ff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   width: 28px;
   height: 28px;
   border-radius: 4px;
@@ -3689,8 +3720,8 @@ export default {
   cursor: pointer;
 }
 .close-x:hover {
-  background: rgba(244, 63, 94, 0.3);
-  border-color: #fb7185;
+  background: var(--bad-soft);
+  border-color: var(--bad);
 }
 .presets {
   display: flex;
@@ -3703,9 +3734,9 @@ export default {
   color: var(--muted);
 }
 .preset-btn {
-  border: 1px solid #2d668f;
-  background: rgba(18, 52, 79, 0.72);
-  color: #bae6fd;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   border-radius: 4px;
   padding: 3px 9px;
   font: inherit;
@@ -3713,9 +3744,9 @@ export default {
   cursor: pointer;
 }
 .preset-btn:hover {
-  background: #215c80;
-  border-color: #70defc;
-  color: #fff;
+  background: var(--inset);
+  border-color: var(--line2);
+  color: var(--text);
 }
 .drawer-body {
   flex: 1;
@@ -3729,8 +3760,8 @@ export default {
 .dcard {
   padding: 10px 12px;
   border-radius: 4px;
-  background: rgba(12, 33, 62, 0.85);
-  border: 1px solid rgba(70, 138, 217, 0.35);
+  background: var(--inset);
+  border: 1px solid var(--line);
   border-left: 3px solid var(--c);
   display: flex;
   flex-direction: column;
@@ -3740,8 +3771,8 @@ export default {
   opacity: 0.45;
 }
 .dcard.zero {
-  border-color: rgba(251, 113, 133, 0.65);
-  background: rgba(58, 18, 34, 0.42);
+  border-color: var(--bad);
+  background: var(--inset);
 }
 .dcard-head {
   display: flex;
@@ -3753,7 +3784,7 @@ export default {
   height: 16px;
   border: 0;
   border-radius: 999px;
-  background: #294c70;
+  background: var(--inset);
   position: relative;
   cursor: pointer;
   flex: none;
@@ -3765,22 +3796,22 @@ export default {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #e2e8f0;
+  background: var(--btn);
   transition: 0.18s;
 }
 .sw[aria-pressed="true"] {
-  background: #215c80;
+  background: var(--inset);
 }
 .sw[aria-pressed="true"] i {
   left: 14px;
-  background: #66ede2;
+  background: var(--accent);
 }
 .dbadge {
   width: 20px;
   height: 20px;
   border-radius: 3px;
   background: var(--c);
-  color: #06182c;
+  color: var(--ink);
   font-size: 11px;
   font-weight: 800;
   display: grid;
@@ -3792,7 +3823,7 @@ export default {
   min-width: 0;
   border: 1px solid transparent;
   background: transparent;
-  color: #effaff;
+  color: var(--text);
   font: inherit;
   font-size: 12.5px;
   font-weight: 600;
@@ -3800,12 +3831,12 @@ export default {
   border-radius: 3px;
 }
 .dname::placeholder {
-  color: #93b9db;
+  color: var(--muted);
 }
 .dname:hover,
 .dname:focus {
-  border-color: #4796e8;
-  background: #0a203b;
+  border-color: var(--line2);
+  background: var(--inset);
   outline: none;
 }
 .dstat {
@@ -3819,23 +3850,23 @@ export default {
   color: var(--muted);
 }
 .dstat.zero {
-  color: #fb7185;
+  color: var(--bad);
 }
 .del-btn {
   border: 0;
   background: none;
-  color: #7ea3c7;
+  color: var(--muted);
   font-size: 17px;
   cursor: pointer;
 }
 .del-btn:hover {
-  color: #fb7185;
+  color: var(--bad);
 }
 .bselect {
   flex: 1;
-  border: 1px solid #366e96;
-  background: #0a223e;
-  color: var(--ink);
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   border-radius: 4px;
   padding: 5px 8px;
   font: inherit;
@@ -3854,9 +3885,9 @@ export default {
 }
 .df-ctl {
   width: 100%;
-  border: 1px solid #2f6590;
-  background: #091e38;
-  color: #e3f6ff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   border-radius: 4px;
   padding: 5px 8px;
   font: inherit;
@@ -3865,8 +3896,8 @@ export default {
 }
 .df-ctl:focus {
   outline: none;
-  border-color: #70defc;
-  box-shadow: 0 0 0 1px rgba(112, 222, 252, 0.35);
+  border-color: var(--line2);
+  box-shadow: none;
 }
 .combo-wrap {
   position: relative;
@@ -3879,7 +3910,7 @@ export default {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  color: #8eb5d6;
+  color: var(--muted);
   cursor: pointer;
   font-size: 12px;
   line-height: 1;
@@ -3892,7 +3923,7 @@ export default {
   font-size: 14px;
 }
 .combo-clear:hover {
-  color: #fb7185;
+  color: var(--bad);
 }
 .combo-arrow {
   right: 8px;
@@ -3910,28 +3941,28 @@ export default {
   margin: 0;
   padding: 4px;
   border-radius: 5px;
-  background: #091d38;
-  border: 1px solid #468ad9;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
+  background: var(--popover);
+  border: 1px solid var(--line2);
+  box-shadow: none;
 }
 .combo-item {
   padding: 6px 9px;
   border-radius: 3px;
   font-size: 12px;
   line-height: 1.35;
-  color: #dbeeff;
+  color: var(--text);
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .combo-item:hover {
-  background: #1a4772;
-  color: #ffffff;
+  background: var(--inset);
+  color: var(--text);
 }
 .combo-item.selected {
-  background: rgba(102, 237, 226, 0.16);
-  color: #66ede2;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   font-weight: 600;
 }
 .combo-empty {
@@ -3943,13 +3974,13 @@ export default {
 .zero-tip {
   margin: 0;
   font-size: 11px;
-  color: #fda4af;
+  color: var(--bad);
 }
 
 .add-card {
-  border: 1px dashed #468ad9;
-  background: rgba(18, 52, 79, 0.35);
-  color: #70defc;
+  border: 1px dashed var(--line2);
+  background: var(--inset);
+  color: var(--accent-text);
   border-radius: 4px;
   padding: 10px;
   font: inherit;
@@ -3958,19 +3989,19 @@ export default {
   cursor: pointer;
 }
 .add-card:hover {
-  background: rgba(33, 92, 128, 0.55);
-  color: #fff;
+  background: var(--inset);
+  color: var(--text);
 }
 .drawer-foot {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding-top: 10px;
-  border-top: 1px solid rgba(59, 158, 195, 0.38);
+  border-top: 1px solid var(--line);
 }
 .foot-warn {
   font-size: 11.5px;
-  color: #fda4af;
+  color: var(--bad);
 }
 .foot-btns {
   display: flex;

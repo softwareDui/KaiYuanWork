@@ -1,5 +1,5 @@
 <template>
-  <section class="tm-card tm-export-card" aria-label="多格式数据导出与入库说明">
+  <section class="ui-card tm-export-card" aria-label="多格式数据导出与入库说明">
     <div class="export-head">
       <div>
         <h3 class="panel-title">数据导出与格式转换</h3>
@@ -139,36 +139,32 @@ export default {
 
 <style scoped>
 .tm-export-card {
-  background: linear-gradient(155deg, rgba(23, 62, 110, 0.92), rgba(14, 41, 78, 0.96));
-  border: 1px solid rgba(104, 188, 255, 0.42);
-  border-radius: 14px;
-  padding: 20px 22px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-shadow: 0 10px 24px rgba(5, 18, 42, 0.28), inset 0 1px 0 rgba(186, 236, 255, 0.28);
 }
 
 .eyebrow-tag {
   display: inline-block;
   font-size: 11px;
   letter-spacing: 0.14em;
-  color: #93c5fd;
+  color: var(--accent-text);
   font-weight: 700;
   margin-bottom: 5px;
 }
 
 .panel-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: #ffffff;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--text);
 }
 
 .panel-sub {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #bdd7f2;
+  color: var(--text2);
   line-height: 1.5;
 }
 
@@ -181,7 +177,7 @@ export default {
 .block-label {
   font-size: 12.5px;
   font-weight: 600;
-  color: #d6ebff;
+  color: var(--text);
 }
 
 .range-tabs {
@@ -194,9 +190,9 @@ export default {
   text-align: left;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(104, 178, 246, 0.4);
-  background: rgba(24, 64, 114, 0.8);
-  color: #f0f7ff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -209,20 +205,20 @@ export default {
 .range-btn small {
   font-weight: 400;
   font-size: 12px;
-  color: #b5d2ef;
+  color: var(--text2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .range-btn:hover {
-  border-color: rgba(126, 247, 230, 0.65);
+  border-color: var(--accent-line);
 }
 
 .range-btn.active {
-  border-color: #67f3dc;
-  background: linear-gradient(155deg, rgba(30, 96, 130, 0.9), rgba(22, 68, 108, 0.94));
-  box-shadow: 0 0 0 1px rgba(103, 243, 220, 0.32);
+  border-color: var(--accent);
+  background: var(--glass);
+  box-shadow: none;
 }
 
 .format-grid {
@@ -235,9 +231,9 @@ export default {
   text-align: left;
   padding: 11px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(104, 178, 246, 0.4);
-  background: rgba(24, 64, 114, 0.8);
-  color: #f0f7ff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -246,13 +242,13 @@ export default {
 }
 
 .format-card:hover {
-  border-color: rgba(125, 211, 252, 0.72);
+  border-color: var(--line2);
 }
 
 .format-card.active {
-  border-color: #7dd3fc;
-  background: linear-gradient(155deg, rgba(37, 88, 152, 0.92), rgba(26, 67, 120, 0.95));
-  box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.35);
+  border-color: var(--line2);
+  background: var(--glass);
+  box-shadow: none;
 }
 
 .format-ext {
@@ -262,8 +258,8 @@ export default {
   border-radius: 5px;
   font-size: 11px;
   font-weight: 700;
-  background: rgba(96, 165, 250, 0.28);
-  color: #dbeafe;
+  background: var(--info-soft);
+  color: var(--text);
 }
 
 .format-name {
@@ -273,7 +269,7 @@ export default {
 
 .format-card small {
   font-size: 11.5px;
-  color: #b5d2ef;
+  color: var(--text2);
 }
 
 .export-footer {
@@ -287,21 +283,21 @@ export default {
 
 .export-summary {
   font-size: 13px;
-  color: #d6ebff;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .export-summary b {
-  color: #7ef7e6;
+  color: var(--accent-text);
 }
 
 .export-warn {
   margin: 0;
   padding: 8px 12px;
   border-radius: 8px;
-  background: rgba(245, 158, 11, 0.2);
-  border: 1px solid rgba(252, 211, 77, 0.48);
-  color: #fef3c7;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn);
+  color: var(--warn);
   font-size: 12.5px;
 }
 
@@ -309,15 +305,15 @@ export default {
   margin-top: auto;
   padding: 12px 14px;
   border-radius: 10px;
-  background: rgba(20, 56, 100, 0.82);
-  border: 1px solid rgba(104, 182, 250, 0.3);
-  border-left: 3px solid #67f3dc;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
 }
 
 .note-title {
   font-size: 13px;
   font-weight: 650;
-  color: #e0f2fe;
+  color: var(--text);
   margin-bottom: 4px;
 }
 
@@ -325,14 +321,14 @@ export default {
   margin: 0;
   font-size: 12px;
   line-height: 1.6;
-  color: #bdd7f2;
+  color: var(--text2);
 }
 
 .ingestion-note code {
   padding: 1px 5px;
   border-radius: 4px;
-  background: rgba(94, 234, 212, 0.18);
-  color: #99f6e4;
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 @media (max-width: 640px) {

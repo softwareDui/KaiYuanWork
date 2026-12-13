@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="">
+<html lang="zh-CN">
 
 <head>
     <meta charset="utf-8">
@@ -10,6 +10,8 @@
         中医医案数据观测台
     </title>
     <link rel="stylesheet" href="/reset.css">
+    <!-- 在样式加载前确定日间/夜间，避免刷新时闪一下 -->
+    <script>try{document.documentElement.className=localStorage.getItem("tcm-theme")==="night"?"theme-night":"theme-day"}catch(e){}</script>
 </head>
 
 <body>

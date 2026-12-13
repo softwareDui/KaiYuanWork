@@ -1,43 +1,11 @@
 .workspace-app .workspace-frame {
-  --work-surface: #1c4975;
-  --work-raised: #245885;
-  --work-input: #113355;
-  --work-well: #174068;
-  --work-line: #679ac4;
-  --work-text: #f3faff;
-  --work-muted: #cde5f8;
-  --work-accent: #8be6f2;
-  --work-accent-ink: #092849;
-  --work-selected: #2a6496;
-  --work-panel: var(--work-surface);
-  --work-heading: var(--work-raised);
-  --work-glint: none;
-  --work-radius: 12px;
-  --work-control-radius: 7px;
-  --work-control-height: 32px;
-  --work-control-hover: #ffffff16;
-  --work-control-press: #00000033;
-  color-scheme: dark;
+  /* --work-* 变量已在 theme/tokens.css 中映射到日间/夜间主题，这里不再写死颜色 */
   color: var(--work-text);
 }
 
-.workspace-frame #header {
-  --work-line: #73a9d1;
-  --work-text: #f1f8ff;
-  --work-muted: #c7e0f6;
-  color: var(--work-text);
-}
-
-.workspace-frame :is(.rp-head h2, .tm-hero-title-row h2, .prediction-page h2) {
-  font-size: clamp(22px, 2vw, 28px);
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--work-text);
-}
 
 .workspace-frame :is(
   .prediction-page button.primary,
-  .tcm-manage .tm-btn-primary,
   .rp .st-btn--primary,
   .rp .rp-btn--primary,
   .assistant-page .new-conversation,
@@ -54,7 +22,6 @@
 
 .workspace-frame :is(
   .prediction-page button.primary,
-  .tcm-manage .tm-btn-primary,
   .rp .st-btn--primary,
   .rp .rp-btn--primary,
   .gc-stage .primary-btn
@@ -66,8 +33,6 @@
 }
 
 .workspace-frame :is(
-  .tcm-manage .tm-btn-outline,
-  .tcm-manage .tm-btn-ghost,
   .rp .st-btn:not(.st-btn--primary):enabled,
   .rp .rp-btn--ghost,
   .assistant-page .sidebar-toggle,
@@ -80,9 +45,9 @@
   text-decoration: none;
 }
 
-.workspace-frame :is(.rp .rp-tab.active, .rp .st-chip.on, .rp .st-tpl.on,
+.workspace-frame :is(.rp .st-chip.on, .rp .st-tpl.on,
   .assistant-page .welcome-tabs button.active, .assistant-page .conversation-row.active,
-  .assistant-page .sidebar-filters button.active, .tcm-manage .seg-btn.active,
+  .assistant-page .sidebar-filters button.active,
   .gc-stage .mode-pill button[aria-pressed="true"], .gc-stage .seg-mini button[aria-pressed="true"]) {
   background: var(--work-selected);
   color: var(--work-text);
@@ -97,11 +62,7 @@
   padding-inline: 0;
 }
 
-.workspace-frame .rp-head h2 {
-  background: none;
-}
-
-.workspace-frame :is(.rp-tabs, .rp-tab, .st-chip) {
+.workspace-frame .st-chip {
   border-radius: var(--work-control-radius);
 }
 
@@ -128,38 +89,7 @@
   border-color: var(--work-accent);
 }
 
-.workspace-app .workspace-frame .tm-hero {
-  align-items: center;
-  padding: 0 0 14px;
-  border: 0;
-  border-bottom: 1px solid var(--work-line);
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.workspace-frame .tm-hero h2 {
-  text-shadow: none;
-}
-
-.workspace-app .workspace-frame :is(.kpi-card, .tm-explorer, .tm-console-card, .tm-export-card, .diag-panel) {
-  background: var(--work-panel);
-  border-color: var(--work-line);
-  border-radius: var(--work-radius);
-  box-shadow: none;
-}
-
-.workspace-app .workspace-frame :is(.diag-item, .filter-panel) {
-  background: var(--work-raised);
-  border-color: var(--work-line);
-  box-shadow: none;
-}
-
-.workspace-app .workspace-frame .kpi-card::before {
-  content: none;
-}
-
-.workspace-frame :is(.clear-all-link, .id-link, .drill-num, .detail-copy-btn) {
+.workspace-frame :is(.clear-all-link, .drill-num, .detail-copy-btn) {
   border: 1px solid var(--work-line);
   border-radius: var(--work-control-radius);
   padding: 3px 7px;
@@ -167,7 +97,7 @@
   text-decoration: none;
 }
 
-.workspace-frame :is(.clear-all-link, .id-link, .drill-num, .detail-copy-btn):hover {
+.workspace-frame :is(.clear-all-link, .drill-num, .detail-copy-btn):hover {
   background: var(--work-selected);
   text-decoration: none;
 }
@@ -214,21 +144,21 @@
   border-bottom-color: var(--work-line);
 }
 
-.workspace-app .workspace-frame :is(button, [role="button"]):not(#header *) {
+.workspace-app .workspace-frame :is(button, [role="button"]):not(.ui-btn, .ui-chip, .ui-bar, .ui-seg > *, .ui-link, .cand) {
   transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
   -webkit-tap-highlight-color: transparent;
 }
 
-.workspace-app .workspace-frame :is(button, [role="button"]):not(:disabled, [aria-disabled="true"], #header *) {
+.workspace-app .workspace-frame :is(button, [role="button"]):not(:disabled, [aria-disabled="true"]) {
   cursor: pointer;
 }
 
-.workspace-app .workspace-frame :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]):not(#header *) {
+.workspace-app .workspace-frame :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) {
   cursor: not-allowed;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .workspace-app .workspace-frame :is(button, [role="button"]):not(:disabled, [aria-disabled="true"], #header *):hover {
+  .workspace-app .workspace-frame :is(button, [role="button"]):not(:disabled, [aria-disabled="true"], .ui-btn, .ui-chip, .ui-bar, .ui-seg > *, .ui-link, .cand):hover {
     box-shadow: inset 0 0 0 999px var(--work-control-hover);
     text-decoration: none;
     text-shadow: none;
@@ -237,20 +167,20 @@
   }
 }
 
-.workspace-app .workspace-frame :is(button, [role="button"]):not(:disabled, [aria-disabled="true"], #header *):active {
+.workspace-app .workspace-frame :is(button, [role="button"]):not(:disabled, [aria-disabled="true"], .ui-btn, .ui-chip, .ui-bar, .ui-seg > *, .ui-link, .cand):active {
   box-shadow: inset 0 0 0 999px var(--work-control-press);
   filter: none;
   transform: none;
 }
 
-.workspace-app .workspace-frame :focus-visible:not(#header *) {
+.workspace-app .workspace-frame :focus-visible {
   outline: 2px solid var(--work-accent);
   outline-offset: 2px;
 }
 
 .workspace-app .workspace-frame :is(
-  .prediction-page .primary, .tcm-manage .tm-btn:not(.tm-btn-xs),
-  .rp .rp-btn, .rp .st-btn, .rp .rp-tab, .assistant-page .sidebar-toggle,
+  .prediction-page .primary,
+  .rp .rp-btn, .rp .st-btn, .assistant-page .sidebar-toggle,
   .assistant-page .new-conversation, .assistant-page .send-button,
   .gc-stage .primary-btn, .gc-stage .act-btn
 ) {
@@ -265,21 +195,17 @@
 
 @media (prefers-contrast: more) {
   .workspace-app .workspace-frame {
-    --work-line: #819bb7;
-    --work-muted: #e0ebf7;
+    --work-line: var(--muted);
+    --work-muted: var(--text2);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace-app .workspace-frame :is(button, [role="button"], input, select, textarea):not(#header *),
+  .workspace-app .workspace-frame :is(button, [role="button"], input, select, textarea),
   .workspace-app .workspace-frame .page-enter-active,
   .workspace-app .workspace-frame .page-leave-active {
     transition: none;
   }
 }
 
-@media print {
-  .workspace-app .workspace-frame {
-    color-scheme: light;
-  }
-}
+

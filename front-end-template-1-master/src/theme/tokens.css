@@ -1,0 +1,290 @@
+/* 由设计稿 pro_base.py 的 THEMES 生成：日间为默认，夜间用于投屏与暗环境。 */
+
+:root,
+.theme-day {
+  --bg: #F3EFE9;
+  --bgl: radial-gradient(circle at 1px 1px,#5A3C1E21 1px,transparent 1.6px) 0 0/26px 26px,radial-gradient(60% 50% at 0% -8%,#FADDC2 0%,#F3EFE900 72%),radial-gradient(55% 45% at 104% -4%,#D3E9EA 0%,#F3EFE900 72%),#F3EFE9;
+  --glass: linear-gradient(180deg,#FFFFFFDB,#FFFFFFB0);
+  --glass2: #FFFFFFCC;
+  --line: #46321E1A;
+  --line2: #46321E2B;
+  --hi: #FFFFFF;
+  --hi2: #FFFFFFD9;
+  --shadow: inset 0 1px 0 #FFFFFF,0 1px 2px #3C28140F,0 18px 38px -22px #3C281452;
+  --inset: #46321E0D;
+  --insetsh: #46321E17;
+  --rail: #46321E17;
+  --tick: #FCFAF7;
+  --text: #1F1813;
+  --text2: #4A3F35;
+  --muted: #6C6054;
+  --accent: #B0501B;
+  --accent-hi: #B85722;
+  --accent-edge: #8E3F14;
+  --ink: #FFFFFF;
+  --accent-text: #A3481A;
+  --accent-soft: #B0501B14;
+  --accent-line: #B0501B5C;
+  --accent-ring: #B0501B33;
+  --accent-glow: #B0501B66;
+  --seg-on: #FFFFFF;
+  --seg-sh: #3C281433;
+  --chip: #FFFFFFA6;
+  --btn: #FFFFFFB8;
+  --btn-h: #FFFFFF;
+  --thead: #46321E08;
+  --row-h: #B0501B0A;
+  --topbar: #F3EFE9C7;
+  --ok: #2B7F4F;
+  --ok-soft: #2B7F4F1F;
+  --warn: #94600F;
+  --warn-soft: #94600F1F;
+  --bad: #BC3B27;
+  --bad-soft: #BC3B271F;
+  --info: #0B7C90;
+  --info-soft: #0B7C901F;
+  --h1: #296D8214;
+  --h2: #296D8233;
+  --h3: #296D8266;
+  --h4: #296D82;
+  --h4-ink: #FFFFFF;
+  --h-ink: #0F2A33;
+  --glowk: 0;
+  --sk-ink: #2A2119;
+  --q: #296D82;
+  --qa: #296D8259;
+  --qb: #296D822E;
+  --qc: #296D828C;
+  --qd: #296D8214;
+  --n2: #8A7E72;
+  --n2a: #8A7E7259;
+  --n2b: #8A7E722E;
+  --p1: #6C4AB3;
+  --p1a: #6C4AB359;
+  --p1b: #6C4AB32E;
+  --p1c: #6C4AB38C;
+  --p1d: #6C4AB314;
+  --p2: #039580;
+  --p2a: #03958059;
+  --p2b: #0395802E;
+  --p2c: #0395808C;
+  --p2d: #03958014;
+  --p3: #D06217;
+  --p3a: #D0621759;
+  --p3b: #D062172E;
+  --p3c: #D062178C;
+  --p3d: #D0621714;
+  --p4: #0F7EAE;
+  --p4a: #0F7EAE59;
+  --p4b: #0F7EAE2E;
+  --p4c: #0F7EAE8C;
+  --p4d: #0F7EAE14;
+  --p5: #0D8937;
+  --p5a: #0D893759;
+  --p5b: #0D89372E;
+  --p5c: #0D89378C;
+  --p5d: #0D893714;
+  --p6: #BD4A84;
+  --p6a: #BD4A8459;
+  --p6b: #BD4A842E;
+  --p6c: #BD4A848C;
+  --p6d: #BD4A8414;
+  --p7: #B98700;
+  --p7a: #B9870059;
+  --p7b: #B987002E;
+  --p7c: #B987008C;
+  --p7d: #B9870014;
+  --p8: #C04448;
+  --p8a: #C0444859;
+  --p8b: #C044482E;
+  --p8c: #C044488C;
+  --p8d: #C0444814;
+  --popover: #FFFFFF;
+  --overlay: #2A1F1573;
+}
+
+.theme-night {
+  --bg: #0F0D0C;
+  --bgl: radial-gradient(circle at 1px 1px,#FFF3E617 1px,transparent 1.6px) 0 0/26px 26px,radial-gradient(60% 50% at 0% -8%,#3A2110 0%,#0F0D0C00 72%),radial-gradient(55% 45% at 104% -4%,#0D2C33 0%,#0F0D0C00 72%),#0F0D0C;
+  --glass: linear-gradient(180deg,#FFF6EC12,#FFF6EC07);
+  --glass2: #FFF6EC0D;
+  --line: #FFEBD81C;
+  --line2: #FFEBD82E;
+  --hi: #FFFFFF38;
+  --hi2: #FFFFFF12;
+  --shadow: inset 0 1px 0 #FFFFFF0A,0 24px 48px -26px #000000CC;
+  --inset: #0000003D;
+  --insetsh: #00000059;
+  --rail: #FFFFFF12;
+  --tick: #16130F;
+  --text: #F3EDE6;
+  --text2: #CFC5BA;
+  --muted: #ADA093;
+  --accent: #F2A05E;
+  --accent-hi: #F8B985;
+  --accent-edge: #B8733A;
+  --ink: #2A1606;
+  --accent-text: #F7B47F;
+  --accent-soft: #F2A05E1F;
+  --accent-line: #F2A05E80;
+  --accent-ring: #F2A05E40;
+  --accent-glow: #F2A05E80;
+  --seg-on: #FFF6EC1F;
+  --seg-sh: #00000080;
+  --chip: #FFF6EC0A;
+  --btn: #FFF6EC12;
+  --btn-h: #FFF6EC1F;
+  --thead: #FFF6EC08;
+  --row-h: #FFF6EC0D;
+  --topbar: #0F0D0CB8;
+  --ok: #5EDB9A;
+  --ok-soft: #5EDB9A2E;
+  --warn: #F5C451;
+  --warn-soft: #F5C4512E;
+  --bad: #FF7D6E;
+  --bad-soft: #FF7D6E2E;
+  --info: #5CE1F0;
+  --info-soft: #5CE1F02E;
+  --h1: #7AB6C51A;
+  --h2: #7AB6C536;
+  --h3: #7AB6C566;
+  --h4: #7AB6C5;
+  --h4-ink: #0C2128;
+  --h-ink: #EAF6F9;
+  --glowk: 1;
+  --sk-ink: #E3F2FF;
+  --q: #7AB6C5;
+  --qa: #7AB6C559;
+  --qb: #7AB6C52E;
+  --qc: #7AB6C58C;
+  --qd: #7AB6C514;
+  --n2: #8C8279;
+  --n2a: #8C827959;
+  --n2b: #8C82792E;
+  --p1: #9B7BE9;
+  --p1a: #9B7BE959;
+  --p1b: #9B7BE92E;
+  --p1c: #9B7BE98C;
+  --p1d: #9B7BE914;
+  --p2: #0FB49B;
+  --p2a: #0FB49B59;
+  --p2b: #0FB49B2E;
+  --p2c: #0FB49B8C;
+  --p2d: #0FB49B14;
+  --p3: #E57431;
+  --p3a: #E5743159;
+  --p3b: #E574312E;
+  --p3c: #E574318C;
+  --p3d: #E5743114;
+  --p4: #16A4E2;
+  --p4a: #16A4E259;
+  --p4b: #16A4E22E;
+  --p4c: #16A4E28C;
+  --p4d: #16A4E214;
+  --p5: #45B45D;
+  --p5a: #45B45D59;
+  --p5b: #45B45D2E;
+  --p5c: #45B45D8C;
+  --p5d: #45B45D14;
+  --p6: #D9639C;
+  --p6a: #D9639C59;
+  --p6b: #D9639C2E;
+  --p6c: #D9639C8C;
+  --p6d: #D9639C14;
+  --p7: #C89310;
+  --p7a: #C8931059;
+  --p7b: #C893102E;
+  --p7c: #C893108C;
+  --p7d: #C8931014;
+  --p8: #E36364;
+  --p8a: #E3636459;
+  --p8b: #E363642E;
+  --p8c: #E363648C;
+  --p8d: #E3636414;
+  --popover: #1B1714;
+  --overlay: #00000099;
+}
+
+/* 派生变量：自定义属性在声明处求值，所以必须在每个主题作用域里重新声明，
+   局部夜间（如首页全屏）才会拿到夜间的值。 */
+:root,
+.theme-day,
+.theme-night {
+  --ga: var(--p4); --gaa: var(--p4a); --gab: var(--p4b); --gac: var(--p4c); --gad: var(--p4d);
+  --gb: var(--p3); --gba: var(--p3a); --gbb: var(--p3b); --gbc: var(--p3c); --gbd: var(--p3d);
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, ui-monospace, monospace;
+
+  /* 旧页面使用的 --work-* 变量统一映射到新主题 */
+  --work-surface: var(--glass2);
+  --work-raised: var(--btn);
+  --work-input: var(--inset);
+  --work-well: var(--inset);
+  --work-line: var(--line2);
+  --work-text: var(--text);
+  --work-muted: var(--muted);
+  --work-accent: var(--accent);
+  --work-accent-ink: var(--ink);
+  --work-selected: var(--accent-soft);
+  --work-panel: var(--glass);
+  --work-heading: transparent;
+  --work-glint: none;
+  --work-radius: 14px;
+  --work-control-radius: 9px;
+  --work-control-height: 34px;
+  --work-control-hover: var(--accent-soft);
+  --work-control-press: var(--inset);
+}
+
+:root { color-scheme: light; }
+.theme-night { color-scheme: dark; }
+.theme-day:not(:root),
+.theme-night:not(:root) { color: var(--text); }
+
+html { background: var(--bg); }
+body {
+  margin: 0;
+  background: var(--bgl);
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+:fullscreen { background: var(--bgl); background-attachment: fixed; }
+::selection { background: var(--accent-ring); }
+
+* { scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
+
+/* element-ui 弹窗与消息 */
+.v-modal { background: var(--overlay) !important; opacity: 1 !important; }
+.el-dialog {
+  background: var(--popover);
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  box-shadow: 0 30px 60px -24px #00000066;
+  color: var(--text2);
+}
+.el-dialog__title { color: var(--text); font-weight: 650; font-size: 16px; }
+.el-dialog__headerbtn .el-dialog__close { color: var(--muted); }
+.el-dialog__headerbtn:hover .el-dialog__close,
+.el-dialog__headerbtn:focus .el-dialog__close { color: var(--accent-text); }
+.el-dialog__body { color: var(--text2); }
+.el-message {
+  background: var(--popover);
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  box-shadow: 0 16px 36px -18px #00000059;
+}
+.el-message .el-message__content { color: var(--text); }
+.el-message--success .el-message__icon { color: var(--ok); }
+.el-message--warning .el-message__icon { color: var(--warn); }
+.el-message--error .el-message__icon { color: var(--bad); }
+.el-message--info .el-message__icon { color: var(--info); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; }
+}

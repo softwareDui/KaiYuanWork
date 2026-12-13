@@ -1,251 +1,142 @@
 <template>
-  <header id="header" :class="{ 'board-header': compact }">
-    <div id="header-left">
-      <h1 :title="title">{{ title }}</h1>
-    </div>
-    <nav id="header-nav" ref="nav">
-      <!-- 整个胶囊都是 router-link，点击任意位置都会跳转（原先只有文字区域可跳转，点到边缘需要点两次） -->
-      <router-link
-        v-for="item in routerLink"
-        :key="item.path"
-        :to="item.path"
-        :class="['header-nav-item', isActive(item.path) ? 'active' : '']"
-      >
-        <span class="nav-text">{{ item.meta.name }}</span>
-        <template v-if="isActive(item.path)">
-          <i class="corner top-left"></i>
-          <i class="corner top-right"></i>
-          <i class="corner bottom-left"></i>
-          <i class="corner bottom-right"></i>
-        </template>
+  <header id="header" class="app-top">
+    <div class="top-in">
+      <router-link to="/" class="brand" aria-label="中医医案数据观测台 · 返回首页">
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+          <defs>
+            <linearGradient id="brand-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" style="stop-color: var(--accent-hi)" />
+              <stop offset="1" style="stop-color: var(--p1)" />
+            </linearGradient>
+          </defs>
+          <path d="M17 2.5l12.5 7.2v14.6L17 31.5 4.5 24.3V9.7z" fill="none" stroke="url(#brand-grad)" stroke-width="1.6" />
+          <path d="M17 7.5l8.2 4.7v9.6L17 26.5l-8.2-4.7v-9.6z" style="fill: var(--accent-soft)" />
+          <path d="M9 18h4l2-5 3.2 9 2.2-5H25" fill="none" style="stroke: var(--accent-hi)" stroke-width="1.7"
+            stroke-linejoin="round" stroke-linecap="round" />
+        </svg>
+        <span><b>中医医案数据观测台</b><span class="ui-tag">TCM CASE OBSERVATORY</span></span>
       </router-link>
-    </nav>
-    <div id="header-time">{{ currentDateTime }}</div>
+
+      <nav class="nav" aria-label="主导航">
+        <router-link v-for="(item, i) in routerLink" :key="item.path" :to="item.path"
+          :class="{ on: isActive(item.path) }" :aria-current="isActive(item.path) ? 'page' : null">
+          <i>{{ String(i + 1).padStart(2, "0") }}</i>{{ item.meta.name }}
+        </router-link>
+      </nav>
+
+      <div class="sys">
+        <div class="ui-seg sm plain" role="group" aria-label="显示模式">
+          <button type="button" :aria-pressed="String(theme.mode === 'day')" title="日间（默认）" @click="setTheme('day')">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="2.8" stroke="currentColor" stroke-width="1.4" /><path d="M7 1v1.6M7 11.4V13M1 7h1.6M11.4 7H13M2.8 2.8l1.1 1.1M10.1 10.1l1.1 1.1M2.8 11.2l1.1-1.1M10.1 3.9l1.1-1.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>日间
+          </button>
+          <button type="button" :aria-pressed="String(theme.mode === 'night')" title="夜间（投屏 / 暗环境）" @click="setTheme('night')">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M11.8 8.6A5 5 0 0 1 5.4 2.2a5 5 0 1 0 6.4 6.4z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /></svg>夜间
+          </button>
+        </div>
+        <template v-if="collection">
+          <span class="ui-pill live" :title="collection.online ? '采集服务在线' : '采集服务离线'">
+            <i :class="['ui-dot', { off: !collecting }]"></i>{{ collecting ? "自动采集中" : "采集已暂停" }}
+          </span>
+          <span class="ui-pill ui-mono ver" title="当前数据版本">V{{ collection.versionId }}</span>
+        </template>
+        <span class="clock">{{ date }}<b>{{ time }}</b></span>
+      </div>
+    </div>
   </header>
 </template>
 
 <script>
+import http from "@/api/axios";
+import { theme, setTheme } from "@/theme";
+
+const pad = (n) => String(n).padStart(2, "0");
+
 export default {
-  props: {
-    title: { type: String, default: "中医医案数据观测台" },
-    compact: { type: Boolean, default: false },
-  },
   data() {
-    return {
-      routerLink: [],
-      currentDateTime: this.getCurrentDateTime(),
-    };
+    return { routerLink: [], theme, now: new Date(), collection: null };
+  },
+  computed: {
+    date() {
+      const d = this.now;
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    },
+    time() {
+      const d = this.now;
+      return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    },
+    collecting() {
+      return !!(this.collection && this.collection.online && this.collection.enabled);
+    },
   },
   created() {
     this.routerLink = this.$router.options.routes.filter((r) => r.meta && r.meta.name);
-    this.interval = setInterval(() => {
-      this.currentDateTime = this.getCurrentDateTime();
-    }, 1000);
-  },
-  mounted() {
-    this.scrollActiveIntoView();
+    this.clock = setInterval(() => (this.now = new Date()), 1000);
+    this.loadCollection();
+    this.poll = setInterval(this.loadCollection, 30000);
   },
   beforeDestroy() {
-    clearInterval(this.interval);
-  },
-  watch: {
-    // 高亮跟随真实路由（含浏览器前进/后退），而不是跟随点击事件
-    "$route.path"() {
-      this.$nextTick(this.scrollActiveIntoView);
-    },
+    clearInterval(this.clock);
+    clearInterval(this.poll);
   },
   methods: {
+    setTheme,
     isActive(path) {
       return this.$route.path === path;
     },
-    // 窄屏下导航可横向滑动，切换后把当前项滚到可见区域
-    scrollActiveIntoView() {
-      const nav = this.$refs.nav;
-      if (!nav || nav.scrollWidth <= nav.clientWidth) return;
-      const active = nav.querySelector(".header-nav-item.active");
-      if (!active) return;
-      const left = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
-      nav.scrollTo({ left, behavior: "smooth" });
-    },
-    getCurrentDateTime() {
-      const now = new Date();
-      const pad = (n) => n.toString().padStart(2, "0");
-      return (
-        `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ` +
-        `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`
-      );
+    async loadCollection() {
+      try {
+        const { data } = await http.get("/tcm/collection");
+        if (!this._isDestroyed) this.collection = data && typeof data.versionId === "number" ? data : null;
+      } catch (error) {
+        this.collection = null;
+      }
     },
   },
 };
 </script>
 
-<style lang="less" scoped>
-#header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 10px clamp(16px, 3vw, 48px) 4px;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 64px;
+<style scoped>
+.app-top {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--topbar);
+  backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid var(--line);
 }
-
-#header-left {
-  flex: 0 1 auto;
-  min-width: 0;
-
-  h1 {
-    margin: 0;
-    color: #fff;
-    font-size: clamp(17px, 1.45vw, 24px);
-    letter-spacing: 1px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    text-shadow: 0 0 12px rgba(82, 162, 228, 0.6);
-  }
+.app-top::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent-line) 30%, var(--accent-line) 70%, transparent);
 }
-
-#header-nav {
-  display: flex;
-  align-items: center;
-  gap: clamp(4px, 0.6vw, 12px);
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
+.top-in {
+  max-width: var(--page-max, 1680px); margin: 0 auto; padding: 0 24px; height: 60px;
+  display: flex; align-items: center; gap: 24px;
 }
-
-.header-nav-item {
-  position: relative;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 9px clamp(12px, 1.6vw, 32px);
-  border: 1px solid transparent;
-  border-radius: 80px;
-  color: #52a2e4;
-  font-size: 15px;
-  line-height: 1.2;
-  white-space: nowrap;
-  text-decoration: none;
-  cursor: pointer;
-  user-select: none;
-  transition: background 0.2s, color 0.2s, border-color 0.2s;
-
-  &:hover {
-    color: #8cc8ff;
-    border-color: rgba(82, 162, 228, 0.35);
-  }
-
-  &.active {
-    color: #fff;
-    background: #1b2d4a;
-    border-color: rgba(82, 162, 228, 0.45);
-    box-shadow: 0 0 12px rgba(82, 162, 228, 0.35) inset;
-  }
+.brand { display: flex; align-items: center; gap: 11px; flex: none; color: var(--text); text-decoration: none; }
+.brand b { display: block; font-size: 17px; letter-spacing: .06em; font-weight: 700; }
+.brand .ui-tag { display: block; font-size: 9.5px; letter-spacing: .22em; }
+.nav { display: flex; gap: 2px; height: 100%; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.nav::-webkit-scrollbar { display: none; }
+.nav a {
+  position: relative; flex: none; display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px;
+  border-radius: 9px; color: var(--text2); font-size: 13.5px; text-decoration: none; transition: background .2s, color .2s;
 }
-
-.corner {
-  position: absolute;
-  width: 0;
-  height: 0;
-  border: 5px solid transparent;
-  pointer-events: none;
+.nav a i { font: 500 10px var(--mono); font-style: normal; color: var(--muted); }
+.nav a:hover { background: var(--btn); color: var(--text); }
+.nav a.on {
+  background: var(--seg-on); color: var(--text); font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--hi2), 0 0 0 1px var(--line);
 }
-.top-left {
-  top: 0;
-  left: 0;
-  border-top-color: #fff;
-  border-left-color: #fff;
+.nav a.on i { color: var(--accent-text); }
+.nav a.on::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: -12px; height: 2px; border-radius: 2px;
+  background: var(--accent); box-shadow: 0 0 calc(12px * var(--glowk)) var(--accent);
 }
-.top-right {
-  top: 0;
-  right: 0;
-  border-top-color: #fff;
-  border-right-color: #fff;
-}
-.bottom-left {
-  bottom: 0;
-  left: 0;
-  border-bottom-color: #fff;
-  border-left-color: #fff;
-}
-.bottom-right {
-  bottom: 0;
-  right: 0;
-  border-bottom-color: #fff;
-  border-right-color: #fff;
-}
-
-#header-time {
-  flex: 0 0 auto;
-  color: #52a2e4;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-#header.board-header {
-  gap: 10px;
-  min-height: 52px;
-  padding: 0 0 9px;
-
-  .header-nav-item {
-    color: var(--work-muted);
-    padding-inline: clamp(8px, 1vw, 16px);
-  }
-  .header-nav-item.active {
-    background: #245580;
-    color: var(--work-text);
-    border-color: var(--work-line);
-  }
-  #header-time {
-    color: var(--work-muted);
-  }
-}
-
-@media (max-width: 1440px) {
-  .header-nav-item,
-  #header-time {
-    font-size: 14px;
-  }
-}
-
-/* 宽度不足时隐藏时钟，把空间留给导航 */
-@media (max-width: 1200px) {
-  #header-time {
-    display: none;
-  }
-}
-
-/* 平板/手机：标题一行，导航独占一行并可横向滑动 */
-@media (max-width: 960px) {
-  #header {
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 12px 4px;
-  }
-  #header-left {
-    flex: 1 1 100%;
-    text-align: center;
-  }
-  #header-nav {
-    flex: 1 1 100%;
-    padding-bottom: 2px;
-  }
-  .header-nav-item {
-    padding: 7px 14px;
-  }
-  #header.board-header {
-    gap: 6px;
-  }
-}
+.sys { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: none; }
+.sys .ui-seg > * { gap: 5px; }
+.clock { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.clock b { color: var(--text); font-weight: 600; margin-left: 6px; }
+@media (max-width: 1480px) { .ver { display: none; } }
+@media (max-width: 1400px) { .clock { display: none; } .top-in { gap: 18px; } }
+@media (max-width: 1280px) { .live, .brand .ui-tag { display: none; } .nav a { padding: 0 10px; } }
+@media (max-width: 1160px) { .nav a i { display: none; } .brand b { font-size: 15px; } }
+@media print { .app-top { display: none; } }
 </style>

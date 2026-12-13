@@ -168,17 +168,17 @@ export default {
   width: 48px;
   height: 48px;
   padding: 0;
-  color: #d9ecff;
-  background: #17447b;
-  border: 1px solid #5794d9;
+  color: var(--text);
+  background: var(--popover);
+  border: 1px solid var(--line2);
   border-radius: 50%;
-  box-shadow: 0 4px 16px #020b2280;
+  box-shadow: none;
   cursor: pointer;
   transition: background 160ms ease, border-color 160ms ease;
 }
 .floating-assistant svg { width: 23px; height: 23px; }
-.floating-assistant:hover { background: #245e9f; border-color: #93c5ff; }
-.floating-assistant:focus-visible { outline: 2px solid #a4d1ff; outline-offset: 3px; }
+.floating-assistant:hover { background: var(--inset); border-color: var(--line2); }
+.floating-assistant:focus-visible { outline: 2px solid var(--line2); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .floating-assistant { transition: none; } }
 .floating-assistant:disabled {
   opacity: 0.5;
@@ -188,7 +188,7 @@ export default {
   user-select: none;
   position: fixed;
   inset: 0;
-  background: #020a1e99;
+  background: var(--overlay);
   z-index: 2000;
   touch-action: none;
   cursor: crosshair;
@@ -203,18 +203,18 @@ export default {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  background: #10233e;
-  border: 1px solid #547798;
+  background: var(--popover);
+  border: 1px solid var(--line2);
   border-radius: 12px;
-  color: #f0f8ff;
-  box-shadow: 0 8px 30px #0007;
+  color: var(--text);
+  box-shadow: none;
   cursor: default;
   max-width: calc(100vw - 24px);
   box-sizing: border-box;
 }
-.selection-tool-icon { width: 24px; height: 24px; flex: none; color: #8ebfff; }
+.selection-tool-icon { width: 24px; height: 24px; flex: none; color: var(--accent-text); }
 .selection-instructions { min-width: 0; flex: 1; }
-.selection-toolbar strong { font-size: 16px; font-weight: 600; line-height: 1.5; color: #edf5ff; }
+.selection-toolbar strong { font-size: 16px; font-weight: 600; line-height: 1.5; color: var(--text); }
 .selection-toolbar strong,
 .selection-toolbar span {
   display: block;
@@ -224,7 +224,7 @@ export default {
   font-size: 11px;
   font-weight: 400;
   line-height: 1.5;
-  color: #92acc8;
+  color: var(--muted);
   margin-top: 3px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -233,9 +233,9 @@ export default {
   padding: 8px 12px;
   font-size: 12px;
   line-height: 1.5;
-  border: 1px solid #537897;
-  background: #193c56;
-  color: #cceff5;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   border-radius: 7px;
   white-space: nowrap;
   cursor: pointer;
@@ -251,18 +251,18 @@ export default {
   gap: 7px;
   min-height: 34px;
   padding: 7px 12px;
-  border: 1px solid #4d86c9;
+  border: 1px solid var(--line2);
   border-radius: 6px;
-  background: linear-gradient(180deg, #3275bf, #265d9e);
-  box-shadow: inset 0 1px #b1d7ff26;
-  color: #f0f7ff;
+  background: var(--glass);
+  box-shadow: none;
+  color: var(--text);
   font-size: 12px;
   font-weight: 500;
 }
 .analyze-selection svg { width: 15px; height: 15px; flex: none; }
-.selection-toolbar .analyze-selection:hover:enabled { background: #367fcd; border-color: #79b5f4; }
-.selection-toolbar .analyze-selection:active:enabled { background: #24558e; box-shadow: none; }
-.selection-toolbar .analyze-selection:disabled { background: #1c3658; border-color: #314e70; color: #839ab6; opacity: 1; box-shadow: none; }
+.selection-toolbar .analyze-selection:hover:enabled { background: var(--info); border-color: var(--line2); }
+.selection-toolbar .analyze-selection:active:enabled { background: var(--inset); box-shadow: none; }
+.selection-toolbar .analyze-selection:disabled { background: var(--inset); border-color: var(--line2); color: var(--muted); opacity: 1; box-shadow: none; }
 .selection-toolbar .selection-close {
   display: flex;
   align-items: center;
@@ -273,22 +273,22 @@ export default {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #acc7dd;
+  color: var(--text2);
   font-size: 26px;
   line-height: 1;
 }
 .selection-toolbar .selection-close:hover {
-  background: #193c56;
-  color: #f0f8ff;
+  background: var(--inset);
+  color: var(--text);
 }
 .selection-toolbar button:focus-visible {
-  outline: 2px solid #8fc4ff;
+  outline: 2px solid var(--line2);
   outline-offset: 3px;
 }
 .chart-target {
   position: absolute;
-  background: #68a6ff10;
-  border: 2px dashed #7ba7c8;
+  background: var(--info-soft);
+  border: 2px dashed var(--line2);
   border-radius: 8px;
   cursor: pointer;
   box-sizing: border-box;
@@ -297,20 +297,20 @@ export default {
   position: absolute;
   top: 6px;
   left: 8px;
-  background: #10233e;
-  color: #e1f7ff;
+  background: var(--popover);
+  color: var(--text);
   padding: 6px 10px;
   border-radius: 5px;
   font-size: 12px;
 }
 .chart-target.selected {
-  border: 3px solid #6caeff;
-  background: #6caeff20;
+  border: 3px solid var(--line2);
+  background: var(--info-soft);
 }
 .selection-rect {
   position: absolute;
-  border: 1px solid #acd3ff;
-  background: #6caeff22;
+  border: 1px solid var(--line2);
+  background: var(--info-soft);
   pointer-events: none;
 }
 @media (max-width: 600px) {

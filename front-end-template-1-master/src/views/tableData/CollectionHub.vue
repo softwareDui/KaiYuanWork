@@ -1,5 +1,5 @@
 <template>
-  <section class="tm-card tm-console-card" aria-label="采集任务与调度控制台">
+  <section class="ui-card tm-console-card" aria-label="采集任务与调度控制台">
     <div class="console-head">
       <div>
         <div class="eyebrow-row">
@@ -240,14 +240,9 @@ export default {
 
 <style scoped>
 .tm-console-card {
-  background: linear-gradient(155deg, rgba(23, 62, 110, 0.92), rgba(14, 41, 78, 0.96));
-  border: 1px solid rgba(104, 188, 255, 0.42);
-  border-radius: 14px;
-  padding: 20px 22px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-shadow: 0 10px 24px rgba(5, 18, 42, 0.28), inset 0 1px 0 rgba(186, 236, 255, 0.28);
 }
 
 .console-head {
@@ -268,7 +263,7 @@ export default {
 .eyebrow-tag {
   font-size: 11px;
   letter-spacing: 0.14em;
-  color: #7ef7e6;
+  color: var(--accent-text);
   font-weight: 700;
 }
 
@@ -291,46 +286,47 @@ export default {
 }
 
 .is-running {
-  background: rgba(16, 185, 129, 0.22);
-  border-color: rgba(110, 231, 183, 0.55);
-  color: #a7f3d0;
+  background: var(--ok-soft);
+  border-color: var(--ok);
+  color: var(--ok);
 }
 .is-running .pulse-dot {
-  box-shadow: 0 0 8px #34d399;
+  box-shadow: none;
 }
 .is-warn {
-  background: rgba(245, 158, 11, 0.22);
-  border-color: rgba(252, 211, 77, 0.55);
-  color: #fde68a;
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
 }
 .is-danger {
-  background: rgba(239, 68, 68, 0.22);
-  border-color: rgba(248, 113, 113, 0.55);
-  color: #fecaca;
+  background: var(--bad-soft);
+  border-color: var(--bad);
+  color: var(--bad);
 }
 .is-paused,
 .is-muted {
-  background: rgba(148, 163, 184, 0.22);
-  border-color: rgba(203, 213, 225, 0.42);
-  color: #e2e8f0;
+  background: var(--inset);
+  border-color: var(--line2);
+  color: var(--text);
 }
 .is-done {
-  background: rgba(56, 189, 248, 0.22);
-  border-color: rgba(125, 211, 252, 0.55);
-  color: #bae6fd;
+  background: var(--info-soft);
+  border-color: var(--line2);
+  color: var(--text);
 }
 
 .panel-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: #ffffff;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--text);
 }
 
 .panel-sub {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #bdd7f2;
+  color: var(--text2);
   line-height: 1.5;
 }
 
@@ -348,8 +344,8 @@ export default {
 }
 
 .pool-progress-box {
-  background: rgba(20, 56, 100, 0.85);
-  border: 1px solid rgba(104, 182, 250, 0.38);
+  background: var(--inset);
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 13px 15px;
   display: flex;
@@ -365,22 +361,22 @@ export default {
   flex-wrap: wrap;
   gap: 8px;
   font-size: 12.5px;
-  color: #d6ebff;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .pool-progress-head b {
-  color: #ffffff;
+  color: var(--text);
 }
 
 .pool-nums b {
-  color: #7ef7e6;
+  color: var(--accent-text);
 }
 
 .pool-bar {
   height: 8px;
   border-radius: 999px;
-  background: rgba(42, 84, 134, 0.92);
+  background: var(--inset);
   overflow: hidden;
 }
 
@@ -389,18 +385,18 @@ export default {
   height: 100%;
   min-width: 4px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #60a5fa, #38bdf8 55%, #67f3dc);
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
   transition: width 0.35s ease;
 }
 
 .pool-progress-foot {
-  color: #b5d2ef;
+  color: var(--text2);
   font-size: 12px;
 }
 
 .interval-box {
-  background: rgba(20, 56, 100, 0.85);
-  border: 1px solid rgba(104, 182, 250, 0.36);
+  background: var(--inset);
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px 15px;
   display: flex;
@@ -419,12 +415,12 @@ export default {
 .interval-title {
   font-size: 13px;
   font-weight: 650;
-  color: #e6f2ff;
+  color: var(--text);
 }
 
 .interval-head small {
   font-size: 12px;
-  color: #a3c5e6;
+  color: var(--text2);
 }
 
 .interval-controls {
@@ -444,9 +440,9 @@ export default {
 .interval-pill {
   padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid rgba(104, 178, 246, 0.42);
-  background: rgba(24, 66, 118, 0.8);
-  color: #d6ebff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -455,14 +451,14 @@ export default {
 }
 
 .interval-pill:hover:not(:disabled) {
-  border-color: #7ef7e6;
-  color: #7ef7e6;
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 
 .interval-pill.active {
-  background: linear-gradient(120deg, #67f3dc, #4cc9ff);
+  background: linear-gradient(180deg, var(--accent-hi), var(--accent));
   border-color: transparent;
-  color: #06253b;
+  color: var(--ink);
   font-weight: 700;
 }
 
@@ -482,9 +478,9 @@ export default {
   height: 28px;
   padding: 2px 8px;
   border-radius: 7px;
-  border: 1px solid rgba(108, 182, 248, 0.52);
-  background: rgba(16, 46, 86, 0.92);
-  color: #ffffff;
+  border: 1px solid var(--line2);
+  background: var(--inset);
+  color: var(--text);
   font-size: 12.5px;
   text-align: center;
   color-scheme: dark;
@@ -493,12 +489,12 @@ export default {
 
 .interval-input:focus {
   outline: none;
-  border-color: #67f3dc;
+  border-color: var(--accent);
 }
 
 .interval-unit {
   font-size: 12px;
-  color: #b5d2ef;
+  color: var(--text2);
 }
 
 .task-meta-grid {
@@ -508,8 +504,8 @@ export default {
 }
 
 .task-meta-item {
-  background: linear-gradient(160deg, rgba(28, 74, 128, 0.78), rgba(19, 53, 96, 0.85));
-  border: 1px solid rgba(104, 178, 246, 0.34);
+  background: var(--glass);
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px 14px;
   display: flex;
@@ -519,7 +515,7 @@ export default {
 
 .meta-label {
   font-size: 12px;
-  color: #b5d2ef;
+  color: var(--text2);
 }
 
 .task-meta-item strong {
@@ -529,24 +525,24 @@ export default {
 
 .task-meta-item small {
   font-size: 12px;
-  color: #a3c5e6;
+  color: var(--text2);
   line-height: 1.4;
 }
 
 .text-teal {
-  color: #7ef7e6;
+  color: var(--accent-text);
 }
 .text-amber {
-  color: #fde68a;
+  color: var(--warn);
 }
 .text-red {
-  color: #fecaca;
+  color: var(--bad);
 }
 .text-blue {
-  color: #bae6fd;
+  color: var(--text);
 }
 .text-muted {
-  color: #e2e8f0;
+  color: var(--text);
 }
 
 .console-error {
@@ -556,9 +552,9 @@ export default {
   gap: 12px;
   padding: 10px 14px;
   border-radius: 8px;
-  background: rgba(239, 68, 68, 0.18);
-  border: 1px solid rgba(248, 113, 113, 0.5);
-  color: #fecaca;
+  background: var(--bad-soft);
+  border: 1px solid var(--bad);
+  color: var(--bad);
   font-size: 13px;
 }
 

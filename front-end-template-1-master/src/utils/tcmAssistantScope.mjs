@@ -13,5 +13,5 @@ export const dashboardCharts = [
  [".symptoms-panel","symptom","symptom","主诉热点"],
  [".herb-panel","herbs","herb","中药共现"],
  [".syndrome-panel","syndrome","syndrome","证型频次"],
- [".coverage-panel","pairs","herb","常见药对"],
+ [".pairs-panel","pairs","herb","常见药对"],
 ].map(([selector,chartId,dimension,label])=>({selector,chartId,dimension,label}));

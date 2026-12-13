@@ -130,17 +130,17 @@ export default {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: #051231;
-  border: 1px solid #335d8d;
-  box-shadow: 0 20px 64px rgba(0, 0, 0, 0.45);
+  background: var(--popover);
+  border: 1px solid var(--line2);
+  box-shadow: none;
 }
 .assistant-window > header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 14px 18px;
-  border-bottom: 1px solid #28496e;
-  color: #cce4ef;
+  border-bottom: 1px solid var(--line2);
+  color: var(--text);
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -161,10 +161,10 @@ export default {
   gap: 10px;
 }
 .assistant-window > header button {
-  color: #bbdff7;
-  border: 1px solid #30669b;
+  color: var(--text2);
+  border: 1px solid var(--line2);
   border-radius: 6px;
-  background: rgba(44, 90, 160, 0.25);
+  background: var(--inset);
   padding: 6px 10px;
   cursor: pointer;
 }
@@ -180,20 +180,20 @@ export default {
   font-size: 26px;
 }
 .window-icon-button svg { width: 18px; height: 18px; }
-.assistant-window > header button:hover { background: #23425b; }
-.assistant-window > header .window-close:hover { background: #633743; color: #fff; }
-.assistant-window > header button:focus-visible { outline: 2px solid #6badff; outline-offset: 2px; }
+.assistant-window > header button:hover { background: var(--inset); }
+.assistant-window > header .window-close:hover { background: var(--inset); color: var(--text); }
+.assistant-window > header button:focus-visible { outline: 2px solid var(--line2); outline-offset: 2px; }
 .assistant-window > .assistant-workspace {
   flex: 1;
   min-height: 0;
 }
 .assistant-opening {
   padding: 24px;
-  color: #9fc3e5;
+  color: var(--text2);
 }
 .assistant-demo {
   padding: 16px;
   overflow: auto;
-  color: #ffd38b;
+  color: var(--warn);
 }
 </style>

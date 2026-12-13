@@ -1,12 +1,10 @@
 .course {
   width: min(1320px, 100%);
   margin: 12px auto 50px;
-  color: #e1eeff;
-  font: 15px/1.55 system-ui, "Microsoft YaHei", sans-serif;
-  --accent: #61e1ce;
-  --blue: #85bfff;
-  --line: #284666;
-  --muted: #abc1d9;
+  color: var(--text);
+  font: 15px/1.55 var(--sans);
+  /* --accent / --line / --muted 直接沿用全站主题变量 */
+  --blue: var(--accent-text);
 }
 .course h2,
 .course h3,
@@ -32,7 +30,7 @@
   font-size: 14px;
 }
 .course .box {
-  background: #0d213bef;
+  background: var(--inset);
   border: 1px solid var(--line);
   padding: clamp(16px, 2vw, 26px);
   border-radius: 14px;
@@ -69,14 +67,14 @@
 .course .stat {
   flex: 1 1 150px;
   padding: 14px 18px;
-  background: #112e4c;
+  background: var(--inset);
   border-radius: 10px;
   color: var(--muted);
 }
 .course .stat b {
   display: block;
   font-size: 24px;
-  color: #e8f7ff;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .course button,
@@ -84,8 +82,8 @@
 .course select,
 .course textarea {
   color: inherit;
-  background: #102b49;
-  border: 1px solid #406184;
+  background: var(--inset);
+  border: 1px solid var(--line2);
   border-radius: 7px;
   font: inherit;
   padding: 8px 12px;
@@ -98,7 +96,7 @@
 }
 .course input::placeholder,
 .course textarea::placeholder {
-  color: #98aec6;
+  color: var(--muted);
 }
 .course button:hover:not(:disabled),
 .course button[aria-pressed="true"] {
@@ -108,12 +106,12 @@
 .course button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #08243b;
+  color: var(--ink);
   font-weight: 650;
 }
 .course button.primary:hover:not(:disabled) {
-  color: #052239;
-  background: #91f2e5;
+  color: var(--ink);
+  background: var(--accent);
 }
 .course button:disabled {
   opacity: 0.48;
@@ -127,7 +125,7 @@
   text-align: left;
 }
 .course :focus-visible {
-  outline: 2px solid #ffd37d;
+  outline: 2px solid var(--warn);
   outline-offset: 2px;
 }
 .course label {
@@ -157,8 +155,8 @@
   overflow-wrap: anywhere;
 }
 .course th {
-  color: #b8d9f6;
-  background: #173453;
+  color: var(--text2);
+  background: var(--inset);
   position: sticky;
   top: 0;
   z-index: 1;
@@ -166,7 +164,7 @@
   white-space: nowrap;
 }
 .course tr:hover td {
-  background: #183554;
+  background: var(--inset);
 }
 .course .empty {
   padding: 30px 0;
@@ -177,11 +175,11 @@
   color: var(--accent);
 }
 .course .error {
-  color: #ffbdad;
+  color: var(--bad);
 }
 .course .meter {
   height: 5px;
-  background: #25405c;
+  background: var(--inset);
   border-radius: 4px;
   overflow: hidden;
   margin: 6px 0;
@@ -204,11 +202,11 @@
   min-height: 150px;
 }
 .course .pill {
-  background: #173753;
+  background: var(--inset);
   padding: 4px 12px;
   border-radius: 20px;
   font-size: 13px;
-  color: #b8dcff;
+  color: var(--text2);
 }
 .course .summary {
   max-width: 320px;
@@ -216,11 +214,11 @@
 }
 .el-dialog.course-dialog {
   width: min(96vw, 1100px);
-  background: #102542;
+  background: var(--popover);
   border-radius: 12px;
 }
 .course-dialog .el-dialog__title {
-  color: white;
+  color: var(--text);
 }
 .course-dialog .el-dialog__body {
   padding: 12px 20px 20px;
