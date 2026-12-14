@@ -9,7 +9,8 @@ from xml.sax.saxutils import escape as xml_escape
 
 from werkzeug.exceptions import BadRequest
 
-from . import case_repository, tcm_query as query
+from medical_app.cases import repository as case_repository
+from medical_app.cases import query
 
 HEADERS = ["医案编号", "性别", "年龄", "主诉关键词", "证型", "方剂", "西医诊断", "采集时间"]
 EXCEL_LIMIT = 50_000
@@ -168,6 +169,7 @@ def _xlsx(version, chunks):
 
 
 class ExportFormat(NamedTuple):
+    """导出策略把渲染函数与读取上限绑定。Excel 多取一条以识别越界，避免静默截断。"""
     mimetype: str
     render: Callable
     limit: int | None = None
@@ -185,6 +187,7 @@ def export(payload):
     fmt = payload.get("format", "csv")
     if not isinstance(fmt, str) or fmt not in FORMATS:
         raise BadRequest("不支持的导出格式，请选择 csv、xlsx 或 json")
+    # 用户选择格式后复用同一套筛选条件，只有文件生成方式和读取上限随格式变化。
     strategy = FORMATS[fmt]
     version, selection = query.selected(payload)
     chunks = case_repository.chunks(selection, limit=strategy.limit)

@@ -2,7 +2,8 @@
 import os
 import shutil
 import subprocess
-from ..db import COURSE_TABLES, ROOT, connect, database
+from medical_app.common.db import COURSE_TABLES, connect, database
+from medical_app.common.paths import ROOT
 
 
 def require_schema():
@@ -17,7 +18,7 @@ def require_schema():
 
 
 def migrate():
-    from ..db import install
+    from medical_app.common.db import install
     install()
     executable = os.getenv("FLYWAY_EXECUTABLE") or shutil.which("flyway")
     if not executable:

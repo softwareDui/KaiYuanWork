@@ -129,7 +129,6 @@
   background: var(--work-input);
   color: var(--text);
   font: inherit;
-  color-scheme: dark;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .rp input[type="checkbox"] {

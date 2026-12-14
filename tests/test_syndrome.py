@@ -2,12 +2,12 @@ import unittest
 from unittest.mock import patch
 
 import torch
-from medical_app.syndrome import clean, encode, encode_grams, predict_syndrome, LIMIT
+from medical_app.prediction.syndrome import clean, encode, encode_grams, predict_syndrome, LIMIT
 
 
 class SyndromeTests(unittest.TestCase):
     def test_snippets(self):
-        from medical_app.similar_cases import snippets
+        from medical_app.prediction.similar_cases import snippets
         self.assertEqual(snippets("患者姓名某某电话123456无发热咳嗽白痰"), ["咳嗽","白痰"])
 
     def test_invalid_scope(self):
@@ -38,7 +38,7 @@ class SyndromeTests(unittest.TestCase):
         stats = {k:dict(total=10,forms=[(k+"方",3)]) for k in labels}
         stats["丙"]["forms"] = []
         bundle = (Stub(),tok,labels,1.,stats)
-        with patch("medical_app.syndrome.seven_model",return_value=bundle), patch("medical_app.similar_cases.retrieve",return_value=False):
+        with patch("medical_app.prediction.syndrome.seven_model",return_value=bundle), patch("medical_app.prediction.similar_cases.retrieve",return_value=False):
             result = predict_syndrome("样例")
         self.assertNotIn("groups",result)
         self.assertAlmostEqual(result["confidence"],float(torch.tensor([.2,.5,.3]).softmax(0)[1]))
@@ -48,15 +48,15 @@ class SyndromeTests(unittest.TestCase):
         self.assertEqual(result["candidates"][1]["formulas"],[])
 
     def test_formulas_follow_symptoms_and_label(self):
-        from medical_app.similar_cases import retrieve
+        from medical_app.prediction.similar_cases import retrieve
         from unittest.mock import MagicMock
         import numpy as np
         rows = [[label,[term],str(i)+name,name] for label,term,name in
                 [("甲","腹痛","甲方"),("甲","咳嗽","乙方"),("丙","腹痛","丙方")] for i in range(3)]
         matrix = MagicMock()
         matrix.__matmul__.return_value.toarray.return_value = np.ones(len(rows))
-        with patch("medical_app.similar_cases.PATH",MagicMock()), patch(
-                "medical_app.similar_cases.index",return_value=(MagicMock(),matrix,rows)):
+        with patch("medical_app.prediction.similar_cases.PATH",MagicMock()), patch(
+                "medical_app.prediction.similar_cases.index",return_value=(MagicMock(),matrix,rows)):
             for word,name in [("腹痛","甲方"),("咳嗽","乙方")]:
                 targets = {"甲":{"cases":[]}}
                 retrieve(word,targets)

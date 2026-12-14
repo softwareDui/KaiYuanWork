@@ -4,8 +4,8 @@ from pathlib import Path
 import json
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from medical_app.inquiry import OPTIONS
-from medical_app.syndrome import ROOT, read
+from medical_app.prediction.inquiry import OPTIONS
+from medical_app.prediction.text import ROOT, read
 
 labels = set(read("meta.json")["labels"])
 terms = " ".join(OPTIONS.values()).split()

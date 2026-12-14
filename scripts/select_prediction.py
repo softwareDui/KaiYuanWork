@@ -11,7 +11,7 @@ from transformers import BertForSequenceClassification, BertTokenizerFast
 
 from train_prediction import MAX_LENGTH, OUTPUT, load, metrics, probabilities
 from prepare_tcm_dataset import normalized, NON_ALPHANUMERIC
-from medical_app.prediction import THRESHOLD, model
+from medical_app.prediction.disease import accepted_prediction, model
 
 
 def save_json(path, data):
@@ -81,7 +81,7 @@ def evaluate(names):
         summary = {}
         for name, scores in predictions.items():
             stats = metrics(scores, target)
-            accepted = (scores.max(axis=1) >= THRESHOLD) & (nearest >= 0.12)
+            accepted = accepted_prediction(scores.max(axis=1), nearest)
             correct = scores.argmax(axis=1) == target
             stats["accepted"] = int(accepted.sum())
             stats["accepted_correct"] = int((accepted & correct).sum())

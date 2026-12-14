@@ -11,7 +11,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import normalize
 from threadpoolctl import threadpool_limits
 
-from .tcm_dataset import SYMPTOMS
+from medical_app.collection.projection import SYMPTOMS
 
 LOCATIONS = "头 额 眼 耳 鼻 口 咽 喉 颈 肩 胸 背 胃 腹 脐 腰 臀 腿 膝 踝 足 手 指 肘 腕 关节 上肢 下肢".split()
 TERMS = (*SYMPTOMS, *"痒 酸痛 疼痛 咽干 异物感 多饮 多尿 眠差 早醒 打鼾 盗汗 潮热 清涕 黄痰 白痰 晨僵 放射 反复 加重".split())
@@ -38,7 +38,7 @@ def features(texts, chars, structured, fit=False):
 
 @lru_cache(maxsize=1)
 def fit_features(folder):
-    from .prediction import TRAIN, load
+    from .training_data import TRAIN, load
     rows = load(TRAIN) + json.loads((folder/"domain30k"/"extra.json").read_text(encoding="utf8"))
     chars = TfidfVectorizer(analyzer="char", ngram_range=(1, 3), min_df=3, sublinear_tf=True)
     structured = DictVectorizer()

@@ -1,6 +1,6 @@
 import Vue from "vue";
 
-// 日间为默认；夜间用于投屏和暗环境。首页全屏时由页面自己局部切到夜间，不改这里的选择。
+// 日间为默认；首页全屏和普通页面使用同一个主题选择。
 const KEY = "tcm-theme";
 
 function stored() {

@@ -2,7 +2,7 @@
 import torch
 from torch.nn.functional import cross_entropy
 from train_hierarchy import OUT, labels, groups, read, index, Ensemble, device, save, save_model
-from medical_app.hierarchy_net import HierarchicalAdapter
+from medical_app.prediction.models.hierarchy_net import HierarchicalAdapter
 
 
 @torch.no_grad()

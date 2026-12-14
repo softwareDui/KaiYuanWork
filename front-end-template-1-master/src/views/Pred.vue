@@ -1,27 +1,18 @@
 <template>
-  <main class="prediction-page">
-    <div class="ui-ph">
-      <div><div class="ui-crumb"><b>02</b> / SYNDROME PREDICTION</div><h1>中医证型预测</h1></div>
-      <div class="ui-act"><span class="ui-badge acc">syndrome_top7</span><span class="ui-sub">高频七证直接分类模型 · 仅在七种证型内比较</span></div>
-    </div>
-
+  <main class="prediction-page" aria-label="中医证型预测">
     <div class="columns ui-eq" :class="{ showing: result && !body }">
       <div class="ui-col entry">
         <section class="ui-card form">
           <header class="ui-ch"><h2><label for="symptoms">症状描述</label></h2>
-            <div class="r"><button type="button" class="ui-btn ghost sm" :disabled="busy" @click="loadDemo(null)">清空输入</button></div></header>
-          <p class="ui-lbl">输入主诉与伴随症状，用逗号分隔</p>
+            <div class="r"><button type="button" class="ui-btn ghost sm" :disabled="busy" @click="clearInput">清空输入</button></div></header>
+          <ModelPicker :current="model" :disabled="busy" @choose="chooseModel" />
           <textarea ref="complaint" id="symptoms" v-model="text" class="ui-field" maxlength="2000" rows="5"
-            :disabled="busy" placeholder="例如：腹痛，腹泻，胃胀，畏寒，便溏" @input="reset" @keydown.ctrl.enter.prevent="submit"
+            :disabled="busy" placeholder="输入主诉与伴随症状" @input="reset" @keydown.ctrl.enter.prevent="submit"
             @keydown.meta.enter.prevent="submit"></textarea>
-          <div class="meta"><span :class="{ over: cleanLength > 94 }">超过 94 字的部分模型不读取</span><span class="ui-mono count">{{ text.length }} / 2000</span></div>
+          <div class="meta"><span v-if="cleanLength > 94" class="over">本次仅分析前 94 字</span><span class="ui-mono count">{{ text.length }} / 2000</span></div>
           <span class="ui-lbl">常见症状</span>
           <div class="ui-chips line">
             <button v-for="word in common" :key="word" type="button" class="ui-chip" :disabled="busy || text.includes(word)" @click="append(word)">{{ word }}</button>
-          </div>
-          <span class="ui-lbl">示例病历</span>
-          <div class="ui-chips line">
-            <button v-for="d in demos" :key="d.title" type="button" class="ui-chip" :disabled="busy" :aria-pressed="String(demo === d)" @click="loadDemo(d)">{{ d.title }}</button>
           </div>
           <button type="button" class="ui-btn pri lg blk submit" :disabled="!canSubmit" @click="run">
             {{ busy ? "正在分析…" : "提交预测" }} <span class="ui-kbd">Ctrl ↵</span>
@@ -35,13 +26,13 @@
             <thead><tr><th scope="col">时间</th><th scope="col">症状摘要</th><th scope="col">首选证型</th><th scope="col" class="r">置信度</th></tr></thead>
             <tbody>
               <tr v-for="(h, i) in history" :key="i" tabindex="0" :title="h.content + ' · 点击恢复'" @click="restoreIf(h)" @keydown.enter="restoreIf(h)">
-                <td class="ui-mono">{{ h.time.slice(0, 5) }}</td><td class="summary">{{ h.content }}</td>
+                <td class="ui-mono">{{ h.time.slice(0, 5) }}</td><td class="summary">{{ h.content }}<small class="ui-sub">{{ h.model.name }}</small></td>
                 <td><span class="ui-badge syn"><i class="ui-sw" :style="{ '--c': synVar(h.result.resultData) }"></i>{{ h.result.resultData }}</span></td>
                 <td class="r"><span class="conf"><span class="ui-rail"><em class="ui-fill" :style="{ width: 100 * h.result.confidence + '%' }"></em></span><span class="ui-mono">{{ percent(h.result.confidence) }}</span></span></td>
               </tr>
             </tbody>
           </table>
-          <p v-if="!history.length" class="placeholder">暂无记录。提交预测后会保留最近 10 次，点击可恢复。</p>
+          <p v-if="!history.length" class="placeholder">暂无预测记录</p>
         </section>
       </div>
 
@@ -54,7 +45,7 @@
         </BodyPicker>
         <template v-else>
           <section class="ui-card key results" aria-live="polite">
-            <header class="ui-ch"><h2>预测结果</h2>
+            <header class="ui-ch"><h2>预测结果</h2><span class="ui-sub model-name">{{ model.name }}</span>
               <div class="r"><div class="ui-seg sm" role="group" aria-label="右侧显示">
                 <button type="button" aria-pressed="true">预测结果</button>
                 <button type="button" aria-pressed="false" @click="body = true">人体选位</button>
@@ -67,11 +58,11 @@
                 <span class="cand-text">
                   <span :class="['ui-badge', { acc: i === 0 }]">{{ i === 0 ? "首选" : "候选 " + (i + 1) }}</span>
                   <span class="cand-name"><i class="ui-sw" :style="{ '--c': synVar(item.name) }"></i>{{ item.name }}</span>
-                  <span class="ui-sub">{{ i === 0 ? (previous ? "上次首选 " + previous : "本次预测") : percent(item.score) }}</span>
+                  <span v-if="i !== 0 || previous" class="ui-sub">{{ i === 0 ? "上次首选 " + previous : percent(item.score) }}</span>
                 </span>
               </button>
             </div>
-            <div class="dist-head"><h3>候选证型概率</h3><span class="ui-sub">模型返回前三位 · 其余证型合并显示</span></div>
+            <div class="dist-head"><h3>候选证型概率</h3></div>
             <div class="ui-bars dist" style="--lw: 6.4em; --vw: 4.4em">
               <div v-for="row in distribution" :key="row.name" class="ui-bar" :title="row.name + ' ' + row.value.toFixed(1) + '%'">
                 <span>{{ row.name }}</span>
@@ -80,11 +71,6 @@
               </div>
             </div>
             <p v-if="result.truncated" class="warn-line">输入超过 94 字，超出部分未被模型读取。</p>
-            <footer v-if="demo" class="ui-foot reveal">
-              <button type="button" class="ui-btn sm" @click="revealed = !revealed">{{ revealed ? "隐藏标注" : "揭晓原案证型" }}</button>
-              <span v-if="revealed">原案 <b class="ui-badge syn"><i class="ui-sw" :style="{ '--c': synVar(demo.label) }"></i>{{ demo.label }}</b> · {{ match }}</span>
-              <span v-else>对照原案，检验本次预测是否命中</span>
-            </footer>
           </section>
 
           <div class="fillrow">
@@ -102,10 +88,9 @@
                 </tbody>
               </table>
               <p v-else class="placeholder">{{ result.casesReady ? "暂无相似病例" : "病例暂不可用" }}</p>
-              <footer class="ui-foot">按病历文本相似度排序</footer>
             </section>
             <section class="ui-card formula">
-              <header class="ui-ch"><h2>同证相似医案用方</h2><span class="r ui-sub">前 {{ reference.formulas.length }} 位</span></header>
+              <header class="ui-ch"><h2>同证相似医案用方</h2><span class="r ui-sub">医案数</span></header>
               <div v-if="reference.formulas.length" class="ui-bars" style="--lw: 5.6em; --vw: 3.8em">
                 <div v-for="f in reference.formulas" :key="f.name" class="ui-bar" :title="f.name + ' ' + f.count + ' 条'">
                   <span>{{ f.name }}</span>
@@ -114,7 +99,6 @@
                 </div>
               </div>
               <p v-else class="placeholder">暂无匹配方剂</p>
-              <footer class="ui-foot">相似医案中出现次数</footer>
             </section>
           </div>
         </template>
@@ -125,34 +109,24 @@
 <script>
 import { post, errorText } from "../api/tcm";
 import BodyPicker from "./prediction/BodyPicker.vue";
+import ModelPicker from "./prediction/ModelPicker.vue";
 import UiDonut from "@/components/UiDonut.vue";
 import { syndromeVar, syndromeSlot } from "@/theme/syndrome";
 
 export default {
-  components: { BodyPicker, UiDonut },
+  components: { BodyPicker, ModelPicker, UiDonut },
   data: () => ({ text: "", busy: false, result: null, selected: null,
     body: false, history: [],
+    model: { id: "bge-top7-v1", name: "BGE-small" },
     common: "咳嗽 发热 头痛 乏力 鼻塞 咽痛 口干 失眠 胸闷 腹痛".split(" "),
-    previous: "", demo: null, revealed: false,
-    demos: [
-      { title: "腹痛腹泻", text: "腹痛，腹泻，下腹痛，大便次数多，腹胀，口臭，心烦，胃胀，畏寒，便溏，易醒", label: "寒热错杂证" },
-      { title: "便秘口苦", text: "便秘，口干，口苦，心烦，失眠，入睡困难，小便正常，手麻", label: "肝郁腑实证" },
-      { title: "咳嗽发热", text: "咳嗽，发热，干咳，流涕，打喷嚏，食欲差，口干", label: "少阳证" },
-      { title: "口渴水肿", text: "口渴，水肿，疲倦，便溏，咳嗽，汗多", label: "水湿内停证" },
-      { title: "咳嗽咽痒", text: "咳嗽，咽痒，失眠，便秘，小便正常，咳痰", label: "痰气互结证" },
-      { title: "经期腰酸", text: "月经不调，腰酸，大便正常，小便正常，失眠", label: "血瘀证" },
-      { title: "食欲差怕冷", text: "食欲差，便秘，痛经，乏力，头晕，疲倦，怕冷，口干", label: "中焦虚寒证" },
-    ] }),
+    previous: "",
+  }),
   computed: {
     candidates() { return this.result.candidates; },
     reference() { return this.selected || this.candidates[0]; },
     canSubmit() { return !this.busy && this.text.trim().length >= 2; },
     // 后端按去掉空白和标点后的长度判断截断，这里只做近似提示。
     cleanLength() { return this.text.replace(/[\s，。；、！？,.;!?]/g, "").length; },
-    match() {
-      const i = this.candidates.findIndex((c) => c.name === this.demo.label);
-      return i < 0 ? "未进入前三" : "排在第 " + (i + 1) + " 位";
-    },
     distribution() {
       const rows = this.candidates.map((c) => ({
         name: c.name, value: 100 * c.score, color: syndromeVar(c.name), color2: syndromeVar(c.name, "a"),
@@ -166,6 +140,10 @@ export default {
     formulaMax() { return Math.max(1, ...this.reference.formulas.map((f) => f.count)); },
   },
   methods: {
+    chooseModel(model) {
+      if (this.model.id !== model.id) this.reset();
+      this.model = model;
+    },
     synVar(name) { return syndromeSlot(name) ? syndromeVar(name) : "var(--n2)"; },
     submit() { if (this.canSubmit) this.run(); },
     append(word) {
@@ -175,8 +153,8 @@ export default {
     restoreIf(h) { if (!this.busy) this.restore(h); },
     restore(h) {
       this.reset();
+      this.model = h.model;
       this.text = h.text;
-      this.demo = h.demo;
       this.result = h.result;
       this.showResults();
     },
@@ -189,14 +167,12 @@ export default {
     percent(score) { return (100 * score).toFixed(1) + "%"; },
     reset() {
       this.result = null;
-      this.selected = this.demo = null;
-      this.revealed = false;
+      this.selected = null;
       this.previous = "";
     },
-    loadDemo(d) {
+    clearInput() {
       this.reset();
-      this.demo = d;
-      this.text = d ? d.text : "";
+      this.text = "";
     },
     insertLocation(name) {
       if (this.busy) return;
@@ -220,11 +196,11 @@ export default {
       const content = this.text.trim();
       this.busy = true;
       try {
-        const result = await post("/submitModel", { task: "syndrome", content });
+        const result = await post("/submitModel", { task: "syndrome", content, modelId: this.model.id });
         this.selected = null;
         this.previous = this.result ? this.result.resultData : "";
         this.result = result;
-        this.history.unshift({ time: new Date().toTimeString().slice(0, 8), text: this.text, content, result, demo: this.demo });
+        this.history.unshift({ time: new Date().toTimeString().slice(0, 8), text: this.text, content, result, model: this.model });
         this.history.splice(10);
         this.showResults();
       } catch (e) {
@@ -252,6 +228,8 @@ export default {
 
 /* 历史 */
 .history tbody tr { cursor: pointer; }
+.summary small, .model-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-name { max-width: 32%; }
 .history .summary { max-width: 0; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .conf { display: inline-flex; align-items: center; gap: 8px; color: var(--text); }
 .conf .ui-rail { width: 52px; }
@@ -278,9 +256,6 @@ export default {
 .dist-head { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; }
 .dist-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .warn-line { margin: 12px 0 0; font-size: 12.5px; color: var(--warn); }
-.reveal { margin-top: 16px; }
-.reveal > span { margin-left: 0 !important; }
-.reveal b { margin: 0 4px; vertical-align: 1px; }
 .head-badge { margin-left: 6px; vertical-align: 1px; }
 .terms { gap: 4px; }
 

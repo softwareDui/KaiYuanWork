@@ -25,12 +25,8 @@ def browser_owner(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def ensure_schema():
-    from .migrations import require_schema
-    require_schema()
-
-
 class ConversationRepository(ConversationManagement):
+    """会话仓储。begin 在锁内核对请求指纹，避免重试重复调用模型。"""
     @staticmethod
     def _find(cur, owner, conversation_id, lock=False):
         cur.execute('SELECT id,title,analysis_context,created_at,updated_at,pinned,favorite,pinned_at FROM assistant_conversations '
@@ -111,6 +107,7 @@ class ConversationRepository(ConversationManagement):
             cur.execute('DELETE FROM assistant_conversations WHERE id=%s', (conversation_id,))
             conn.commit()
 
+    # 按会话、问题编号和卡片序号找回当时展示的统计证据。
     def reference(self, owner, conversation_id, reference):
         if not isinstance(reference, dict) or set(reference) - {'requestId','evidenceIndex','refreshLatest'}:
             raise AnalysisError('INVALID_ARGUMENT', '卡片引用格式不正确')

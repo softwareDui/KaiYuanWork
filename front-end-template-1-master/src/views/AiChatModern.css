@@ -772,7 +772,7 @@
   background: transparent;
   box-shadow: none;
 }
-/* 页头 + 助手区刚好占满一屏：视口 − 顶栏 60 − 主区上下内边距 46 − 2px 余量 */
+/* 助手区占满剩余视口：视口 − 顶栏 60 − 主区上下内边距 46 − 2px 余量 */
 .assistant-route {
   display: flex;
   flex-direction: column;

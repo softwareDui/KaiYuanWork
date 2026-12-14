@@ -3,13 +3,11 @@
     <!-- 顶部 5 张 KPI -->
     <div class="kpi-grid">
       <article class="ui-card kpi">
-        <header class="ui-ch"><h3>累计入库医案</h3></header>
+        <header class="ui-ch">
+          <h3>累计入库医案</h3>
+          <span v-if="activeVersionLabel" class="r ui-badge">{{ activeVersionLabel }}</span>
+        </header>
         <div class="ui-big">{{ formatNum(viewTotal) }}</div>
-        <template v-if="state && state.poolTotal">
-          <i class="ui-rail meter"><em class="ui-fill" :style="{ width: poolPct + '%', '--c': 'var(--accent)' }"></em></i>
-          <div class="ui-sub">采集池 {{ poolPctText }} · 总额 <span class="ui-mono">{{ formatNum(state.poolTotal) }}</span></div>
-        </template>
-        <div v-else class="ui-sub">已提交的不可变版本统计</div>
       </article>
 
       <article class="ui-card kpi">
@@ -38,7 +36,6 @@
             <span class="ui-v">{{ d.rate == null ? "—" : d.rate.toFixed(1) }}<small>%</small></span>
           </div>
         </div>
-        <div class="ui-sub">{{ diagnosisNote }}</div>
       </article>
     </div>
 
@@ -51,7 +48,6 @@
       <section class="ui-card diag-panel">
         <header class="ui-ch">
           <h2>数据质量与字段缺失诊断 <span class="ui-badge">V{{ viewVersionId }} · {{ formatNum(viewTotal) }} 条</span></h2>
-          <div class="r"><span class="ui-sub">点击字段筛出缺失记录</span></div>
         </header>
 
         <div v-if="loading && !coverage" class="ui-sub diag-loading">正在统计当前版本字段覆盖率…</div>
@@ -68,7 +64,6 @@
           >
             <span class="diag-top">{{ field.label }}<b class="ui-mono">{{ rateShort(coverage[field.key]) }}</b></span>
             <i class="ui-rail"><em class="ui-fill" :style="{ width: ratioPct(coverage[field.key]) + '%', '--c': 'var(--' + level(ratioPct(coverage[field.key])).tone + ')' }"></em></i>
-            <span class="diag-desc">{{ field.desc }}</span>
             <span class="diag-foot">{{ activeMissingField === field.key ? "已筛选缺失 ✕" : "缺失 " + formatNum(missingCount(field.key)) + " 条" }}</span>
           </button>
         </div>
@@ -118,14 +113,6 @@ export default {
     coverage() {
       return this.overview ? this.overview.coverage : null;
     },
-    poolPct() {
-      if (!this.state || !this.state.poolTotal) return 0;
-      return Math.min(100, (100 * this.state.total) / this.state.poolTotal);
-    },
-    poolPctText() {
-      if (!this.state || !this.state.poolTotal) return "—";
-      return this.poolPct.toFixed(2) + "%";
-    },
     rateKpis() {
       return [
         { key: "syndrome", label: "证型" },
@@ -137,11 +124,6 @@ export default {
         { key: "tcmDiagnosis", label: "中医" },
         { key: "western", label: "西医" },
       ].map((k) => ({ ...k, rate: this.rate(k.key) }));
-    },
-    diagnosisNote() {
-      const low = this.diagnosisRates.filter((d) => d.rate != null && d.rate < 70);
-      if (!this.coverage) return "等待统计";
-      return low.length ? low.map((d) => d.label).join("、") + "诊断偏低 · 建议补录" : "中西医诊断记录良好";
     },
   },
   methods: {
@@ -307,21 +289,9 @@ export default {
   height: 4px;
 }
 
-.diag-desc {
-  font-size: 11.5px;
-  color: var(--muted);
-  line-height: 1.35;
-}
-
 .diag-foot {
   font: 11px var(--mono);
   color: var(--muted);
-}
-
-.diag-item[aria-pressed="true"] .diag-desc {
-  font-size: 11.5px;
-  color: var(--muted);
-  line-height: 1.35;
 }
 
 .diag-foot {

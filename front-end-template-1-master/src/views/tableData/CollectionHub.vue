@@ -8,10 +8,13 @@
             {{ statusLabel }}
           </span>
         </div>
-        <h3 class="panel-title">中医医案采集与调度控制台</h3>
+        <h3 class="panel-title">医案采集</h3>
       </div>
 
       <div class="console-actions">
+        <button type="button" class="tm-btn tm-btn-outline" :disabled="refreshing" @click="$emit('refresh')">
+          {{ refreshing ? "刷新中…" : "刷新数据" }}
+        </button>
         <button
           type="button"
           class="tm-btn tm-btn-outline"
@@ -40,12 +43,9 @@
     </div>
 
     <div v-if="state" class="console-body">
-      <!-- 采集池总进度条 -->
       <div class="pool-progress-box">
         <div class="pool-progress-head">
-          <span>
-            数据来源：<b>中医医案数据集</b>
-          </span>
+          <span>采集进度</span>
           <span class="pool-nums">
             已入库 <b>{{ formatNum(state.total) }}</b> / {{ formatNum(state.poolTotal) }} 条
             （{{ progressPctText }}）
@@ -55,11 +55,7 @@
           <span class="pool-bar-fill" :style="{ width: progressPct + '%' }"></span>
         </div>
         <div class="pool-progress-foot">
-          <span>
-            待采集池剩余 {{ formatNum(state.poolRemaining) }} 条 · 单次模拟成功采集
-            {{ state.batchMin || 320 }}–{{ state.batchMax || 880 }} 条
-          </span>
-          <span>当前自动间隔：{{ currentInterval }} 分钟</span>
+          <span>待采集 {{ formatNum(state.poolRemaining) }} 条</span>
         </div>
       </div>
 
@@ -110,13 +106,13 @@
         <div class="task-meta-item">
           <span class="meta-label">采集服务</span>
           <strong :class="state.online ? 'text-teal' : 'text-amber'">
-            {{ state.online ? "在线运行中" : "离线（手动采集可用）" }}
+            {{ state.online ? "在线" : "离线" }}
           </strong>
           <small>{{ state.schedulerSeen ? "最近检查：" + formatTime(state.schedulerSeen) : "尚未检查" }}</small>
         </div>
 
         <div class="task-meta-item">
-          <span class="meta-label">自动采集策略</span>
+          <span class="meta-label">自动采集</span>
           <strong :class="state.enabled ? 'text-teal' : 'text-muted'">
             {{ state.enabled ? "已开启 · 每 " + currentInterval + " 分钟" : "已暂停" }}
           </strong>
@@ -132,7 +128,7 @@
         </div>
 
         <div class="task-meta-item">
-          <span class="meta-label">版本与异常状态</span>
+          <span class="meta-label">入库状态</span>
           <strong :class="state.failed ? 'text-red' : 'text-blue'">
             {{ state.failed ? "异常待重试" : "V" + state.versionId + " 正常" }}
           </strong>
@@ -143,9 +139,6 @@
 
     <div v-if="error" class="console-error" role="alert">
       <span>{{ error }}</span>
-      <button type="button" class="tm-btn tm-btn-sm tm-btn-outline" @click="$emit('refresh')">
-        刷新状态
-      </button>
     </div>
   </section>
 </template>
@@ -158,6 +151,7 @@ export default {
   props: {
     state: { type: Object, default: null },
     busy: { type: Boolean, default: false },
+    refreshing: { type: Boolean, default: false },
     intervalBusy: { type: Boolean, default: false },
     error: { type: String, default: "" },
     pendingRequest: { type: String, default: "" },

@@ -1,7 +1,7 @@
 """医案统计和跨版本比较，兼容双组与多组请求。"""
 from werkzeug.exceptions import BadRequest
 
-from . import tcm_query as query
+from medical_app.cases import query
 
 
 def overview(data):
@@ -43,6 +43,7 @@ def groups(data):
                 raise BadRequest("对比组参数无效")
             scope, _ = _group(item, v)
             scopes.append(scope)
+        # 每组先确定样本范围，再按同一统计维度和分母规则比较。
         result = query.compare_many(
             scopes, query.dimension(data.get("dimension")),
             limit=data.get("limit", 25), sort=data.get("sort", "range"),

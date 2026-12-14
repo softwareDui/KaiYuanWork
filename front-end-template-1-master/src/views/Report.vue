@@ -1,22 +1,17 @@
 <template>
-  <main class="rp">
-    <div class="ui-ph">
-      <div><div class="ui-crumb"><b>04</b> / REPORT BUILDER</div><h1>报告生成</h1></div>
-      <div class="ui-act">
-        <div class="ui-seg" role="tablist" aria-label="报告页视图">
-          <button
-            v-for="t in tabs"
-            :key="t.id"
-            type="button"
-            role="tab"
-            :class="{ on: tab === t.id }"
-            :aria-selected="String(tab === t.id)"
-            @click="switchTab(t.id)"
-          >
-            {{ t.label }}<span v-if="t.id === 'templates'" class="ui-mono ui-muted">&nbsp;{{ templates.length }}</span>
-          </button>
-        </div>
-      </div>
+  <main class="rp" aria-label="报告生成">
+    <div class="ui-seg report-tabs" role="tablist" aria-label="报告页视图">
+      <button
+        v-for="t in tabs"
+        :key="t.id"
+        type="button"
+        role="tab"
+        :class="{ on: tab === t.id }"
+        :aria-selected="String(tab === t.id)"
+        @click="switchTab(t.id)"
+      >
+        {{ t.label }}<span v-if="t.id === 'templates'" class="ui-mono ui-muted">&nbsp;{{ templates.length }}</span>
+      </button>
     </div>
 
     <ReportWizard v-if="tab === 'generate'" :key="'gen-' + genKey" :templates="templates" :preselect="preselect" @manage="switchTab('templates')" />
@@ -103,3 +98,7 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+.report-tabs { align-self: flex-start; }
+</style>

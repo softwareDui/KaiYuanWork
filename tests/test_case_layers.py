@@ -6,17 +6,19 @@ from unittest.mock import call, patch
 
 from werkzeug.exceptions import BadRequest
 
-from medical_app import case_analysis, case_exports, case_service
+from medical_app.cases import analysis as case_analysis
+from medical_app.cases import exports as case_exports
+from medical_app.collection import service as collection_service
 
 
 class CaseLayers(unittest.TestCase):
     def test_partial_settings(self):
-        with patch.object(case_service.dataset, "update_settings") as update:
-            case_service.configure({"enabled": False})
+        with patch.object(collection_service.dataset, "update_settings") as update:
+            collection_service.configure({"enabled": False})
             update.assert_called_once_with(enabled=False, interval_minutes=None)
             for payload in ({}, {"enabled": 1}, {"intervalMinutes": True}, {"intervalMinutes": 1441}):
                 with self.assertRaises(BadRequest):
-                    case_service.configure(payload)
+                    collection_service.configure(payload)
             self.assertEqual(update.call_count, 1)
 
     def test_mixed_groups(self):

@@ -1,8 +1,9 @@
 """复用首页聚合规则，为每种图表提供明确的单位、分母及核对数据。"""
 import json
 from pymysql.cursors import SSDictCursor
-from .. import tcm_dashboard as board, tcm_query as q
-from ..db import connect
+from medical_app.dashboard import service as board
+from medical_app.cases import query as q
+from medical_app.common.db import connect
 
 CHARTS = {
     "age": "年龄与性别", "flow": "证型—方剂—药味", "diagnosis": "诊断记录结构",

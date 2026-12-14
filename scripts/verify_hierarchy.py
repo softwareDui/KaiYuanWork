@@ -3,8 +3,9 @@ from pathlib import Path
 import sys
 import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from medical_app.syndrome import hierarchy, read, predict_syndrome, clean
-from medical_app.syndrome_groups import parent
+from medical_app.prediction.text import read, clean
+from medical_app.prediction.syndrome import hierarchy, predict_syndrome
+from medical_app.prediction.models.syndrome_groups import parent
 
 
 @torch.inference_mode()

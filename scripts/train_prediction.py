@@ -13,7 +13,7 @@ from transformers import BertForSequenceClassification, BertTokenizerFast, get_l
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from medical_app.prediction import load
+from medical_app.prediction.training_data import load
 
 OUTPUT = ROOT / "data" / "prediction_models"
 MAX_LENGTH = 128

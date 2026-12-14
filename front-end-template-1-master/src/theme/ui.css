@@ -5,13 +5,6 @@
 .ui-sub { font-size: 12px; color: var(--muted); font-weight: 400; }
 .ui-note { font-size: 12px; color: var(--muted); margin: 0; }
 
-/* 页头 */
-.ui-ph { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.ui-ph h1 { margin: 4px 0 0; font-size: 24px; font-weight: 700; letter-spacing: .02em; color: var(--text); }
-.ui-crumb { font: 500 11px var(--mono); letter-spacing: .14em; color: var(--muted); }
-.ui-crumb b { color: var(--accent-text); font-weight: 600; }
-.ui-ph .ui-act { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-
 /* 玻璃卡片 */
 .ui-card {
   position: relative; min-width: 0; padding: 16px 18px; border-radius: 14px;
@@ -204,7 +197,11 @@ select.ui-field {
   background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px; background-repeat: no-repeat;
 }
-select.ui-field option { background: var(--popover); color: var(--text); }
+select option,
+select optgroup {
+  background-color: var(--popover);
+  color: var(--text);
+}
 .ui-lbl { display: block; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
 .ui-btn.lg { min-height: 46px; padding: 0 22px; font-size: 15px; border-radius: 12px; letter-spacing: .12em; }
 .ui-chip[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }

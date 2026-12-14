@@ -65,9 +65,9 @@ export async function createViewer(canvas, notify, hover) {
         float edge = pow(1. - abs(normal.z), 2.3);
         float light = max(dot(normal, normalize(vec3(-.46,.78,.55))),0.);
         float fill = max(dot(normal, normalize(vec3(.7,.15,.6))),0.);
-        vec3 color = vec3(.16,.40,.62) + vec3(.39,.40,.32)*light + vec3(.10,.17,.19)*fill;
+        vec3 color = vec3(.20,.34,.32) + vec3(.36,.43,.40)*light + vec3(.11,.16,.14)*fill;
         float sheen = pow(max(dot(normal,normalize(vec3(-.32,.46,.83))),0.),18.);
-        color += edge * vec3(.27,.48,.56) + sheen * vec3(.083,.092,.09);
+        color += edge * vec3(.19,.27,.25) + sheen * vec3(.083,.092,.09);
         float opacity = .84 + edge * .16;
         if (p.y > 1545. && p.z > 47.) {
           vec2 face = vec2(abs(p.x), p.y + 33.);
@@ -84,10 +84,10 @@ export async function createViewer(canvas, notify, hover) {
         float hem = 779. + 18. * abs(p.x)/160.;
         if (p.y > hem && p.y < waist && abs(p.x) < 177.) {
           float seam = 1. - smoothstep(1., 3., min(waist-p.y,p.y-hem));
-          color = color * vec3(.50,.62,.77) + seam * vec3(.18,.34,.39);
+          color = color * vec3(.56,.64,.61) + seam * vec3(.19,.29,.25);
           opacity = 1.;
         }
-        gl_FragColor = vec4(mix(color, vec3(.17,.97,.89),selectionStrength), max(opacity,selectionStrength));
+        gl_FragColor = vec4(mix(color, vec3(.32,.85,.73),selectionStrength), max(opacity,selectionStrength));
       }`,
   });
   const body = new THREE.Mesh(geometry, material);

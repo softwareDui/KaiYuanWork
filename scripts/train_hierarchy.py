@@ -5,8 +5,9 @@ from pathlib import Path
 import torch
 from safetensors.torch import save_model
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from medical_app.syndrome import read, EXPERIMENTS, TextCNN, Ensemble
-from medical_app.syndrome_groups import parent
+from medical_app.prediction.text import read
+from medical_app.prediction.syndrome import EXPERIMENTS, TextCNN, Ensemble
+from medical_app.prediction.models.syndrome_groups import parent
 from train_scopes import tensors, predict, device, save
 
 OUT = EXPERIMENTS/"hierarchy"

@@ -11,7 +11,7 @@
       <header class="window-titlebar" @pointerdown="beginDrag" @pointermove="drag" @pointerup="endDrag" @pointercancel="endDrag" @lostpointercapture="endDrag" @dblclick="toggleMaximize">
         <strong>{{ drawerTitle }}</strong>
         <div @dblclick.stop>
-          <button v-if="!state.demoEvidence" @click="openFullPage">
+          <button @click="openFullPage">
             完整会话</button
           ><button class="window-icon-button" @click="toggleMaximize" :aria-label="maximized ? '还原窗口' : '最大化窗口'" :title="maximized ? '还原' : '最大化'">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path v-if="maximized" d="M7 6V3h10v10h-3M3 7h10v10H3Z" /><rect v-else x="4" y="4" width="12" height="12" rx="1" /></svg>
@@ -21,12 +21,6 @@
       <div v-if="state.opening" class="assistant-opening" role="status">
         正在读取图表范围…
       </div>
-      <div v-else-if="state.demoEvidence" class="assistant-demo">
-        <strong>演示数据 · 本地说明</strong
-        ><EvidenceCard
-          :evidence="state.demoEvidence"
-        />
-      </div>
       <AssistantPanel v-else compact />
     </aside>
   </div>
@@ -34,14 +28,13 @@
 <script>
 import AssistantPanel from "./AssistantPanel.vue";
 import { assistantState } from "../../api/assistant";
-import EvidenceCard from "./EvidenceCard.vue";
 import { fitAssistantWindow } from "../../utils/assistantWindow.mjs";
 import {
   analysisTitle,
   activeAnalysisContext,
 } from "../../utils/assistantPresentation.mjs";
 export default {
-  components: { AssistantPanel, EvidenceCard },
+  components: { AssistantPanel },
   data: () => ({ state: assistantState, maximized: false, bounds: null, dragStart: null }),
   computed: {
     windowStyle() {
@@ -54,8 +47,7 @@ export default {
         (item) => item.id === this.state.currentId
       );
       return analysisTitle(
-        this.state.demoEvidence?.context ||
-          (this.state.opening
+        (this.state.opening
             ? this.state.drawerContext
             : activeAnalysisContext(current)) ||
           this.state.drawerContext ||
@@ -190,10 +182,5 @@ export default {
 .assistant-opening {
   padding: 24px;
   color: var(--text2);
-}
-.assistant-demo {
-  padding: 16px;
-  overflow: auto;
-  color: var(--warn);
 }
 </style>

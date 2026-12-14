@@ -1,9 +1,9 @@
 <template>
   <div id="app" :class="{ 'workspace-app': !isHome }">
-    <Header />
+    <Header :show-fullscreen="isHome" @fullscreen="openHomeFullscreen" />
     <main id="main" :class="['app-main', { 'workspace-frame': !isHome }]">
       <transition name="page" mode="out-in">
-        <router-view />
+        <router-view ref="page" />
       </transition>
     </main>
     <AssistantWindow />
@@ -22,6 +22,12 @@ export default {
       return this.$route.name === "Index";
     },
   },
+  methods: {
+    openHomeFullscreen() {
+      const page = this.$refs.page;
+      if (page && this.isHome && page.toggleFullscreen) page.toggleFullscreen();
+    },
+  },
 };
 </script>
 
@@ -32,6 +38,7 @@ export default {
   padding: 18px 24px 28px;
   min-width: 0;
 }
+.app-main:not(.workspace-frame) { padding-block: 12px; }
 .page-enter-active,
 .page-leave-active {
   transition: opacity 0.18s ease, transform 0.18s ease;

@@ -5,16 +5,9 @@ from threading import Lock
 from flask import request
 from flask_socketio import SocketIO, emit
 
-from .db import connect as get_db_connection
 
-
-def current_version():
-    with get_db_connection() as conn, conn.cursor() as cur:
-        cur.execute("SELECT COALESCE(MAX(id),0) AS v FROM tcm_batches")
-        return cur.fetchone()["v"]
-
-
-def install_events(app):
+def install_events(app, current_version):
+    """每个进程按需启动一个观察循环，只广播版本号，页面自行按筛选条件重查。"""
     # 使用与 HTTP API 相同的代理入口，支持通过长轮询或 WebSocket 传输。
     socket = SocketIO(app, async_mode="threading", path="case-events/socket.io")
     listeners = set()

@@ -66,7 +66,7 @@
           <b class="blue">{{ name }}　</b>
           {{ (Array.isArray(detail[k]) ? detail[k].join("、") : detail[k]) || "未记录" }}
         </p>
-        <small>仅供教学，不作诊疗依据。</small>
+        <small>医案资料仅供参考，不作诊疗依据。</small>
       </div>
     </el-dialog>
   </section>

@@ -5,7 +5,8 @@ import sys
 import torch
 from safetensors.torch import save_file
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from medical_app.syndrome import ROOT, Ensemble, read
+from medical_app.prediction.text import ROOT, read
+from medical_app.prediction.syndrome import Ensemble
 from train_syndrome import save
 
 NAMES = ["cnn","grams","bert","knn"]

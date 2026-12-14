@@ -3,8 +3,9 @@ import sys,json
 from pathlib import Path
 import torch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from medical_app.syndrome import active,read,ROOT
-from medical_app.inquiry import facets
+from medical_app.prediction.text import read, ROOT
+from medical_app.prediction.syndrome import active
+from medical_app.prediction.inquiry import facets
 
 @torch.inference_mode()
 def run():

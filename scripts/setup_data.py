@@ -8,7 +8,7 @@ import tempfile
 from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from medical_app.tcm_dataset import DATASET, verify
+from medical_app.collection.source import DATASET, verify
 from prepare_tcm_dataset import prepare
 from expand_tcm_training_set import expand
 
@@ -43,8 +43,9 @@ def main():
     verify(["collection_seed.jsonl", "collection_pool.jsonl", "prediction_train.jsonl",
             "prediction_validation.jsonl", "prediction_test.jsonl"])
     from train_syndrome import prepare as split_cases
-    from medical_app.similar_cases import PATH, build
-    from medical_app.syndrome import ROOT, predict_syndrome
+    from medical_app.prediction.similar_cases import PATH, build
+    from medical_app.prediction.text import ROOT
+    from medical_app.prediction.syndrome import predict_syndrome
     if not all((PATH / f).is_file() for f in ("vocab.json", "matrix.npz", "idf.npy", "cases.json")):
         print("生成相似医案索引", flush=True)
         if not all((ROOT / f).is_file() for f in ("train.json", "formulas.json")):

@@ -3,7 +3,10 @@ import os
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
-from medical_app import db, tcm_dataset as dataset, tcm_query as query, create_app
+from medical_app.common import db
+from medical_app.collection import dataset
+from medical_app.cases import query
+from medical_app import create_app
 from medical_app.assistant import tools
 from medical_app.assistant.migrations import migrate
 from medical_app.assistant.conversations import ConversationRepository
@@ -15,6 +18,8 @@ from medical_app.assistant.service import ChatService
 class AssistantIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        from dotenv import load_dotenv
+        load_dotenv(db.ROOT / ".env")
         cls.name = "medical_tcm_ai_" + uuid4().hex
         cls.environment = patch.dict(os.environ, {"TCM_DB_NAME": cls.name, "TCM_DB_USER": os.environ["DB_USER"], "TCM_DB_PASSWORD": os.environ["DB_PASSWORD"]})
         cls.environment.start()
@@ -57,7 +62,7 @@ class AssistantIntegration(unittest.TestCase):
 
     def test_all_chart_units_and_exact_board_scope(self):
         from medical_app.assistant.charts import CHARTS
-        from medical_app import tcm_dashboard as board
+        from medical_app.dashboard import service as board
         actual = {}
         for chart in CHARTS:
             evidence, context = tools.execute("query_chart", {"chartId":chart}, {})
@@ -126,3 +131,23 @@ class AssistantIntegration(unittest.TestCase):
         again = service.answer(owner, conversation["id"], "registered-tools", "只看女性证型")
         self.assertEqual(again, result)
         self.assertEqual(model.calls, 2)
+
+    def test_socket_progress_and_reply(self):
+        browser = self.app.test_client()
+        data = browser.post("/assistant/conversations", json={}).get_json()["data"]
+        socket = self.app.extensions["socketio"].test_client(
+            self.app, namespace="/assistant", flask_test_client=browser
+        )
+        self.addCleanup(socket.disconnect, namespace="/assistant")
+
+        def stream(messages, tools, progress, active):
+            progress("正在分析")
+            return {"content": "分析完成"}
+
+        with patch("medical_app.assistant.model.DeepSeekModel.stream_complete", side_effect=stream):
+            socket.emit("message", {"conversationId": data["id"], "requestId": "socket-test",
+                                    "content": "测试"}, namespace="/assistant")
+        replies = [event["args"][0] for event in socket.get_received("/assistant")
+                   if event["name"] == "response"]
+        self.assertEqual([reply["type"] for reply in replies], ["partial", "response"])
+        self.assertEqual(replies[-1]["content"], "分析完成")

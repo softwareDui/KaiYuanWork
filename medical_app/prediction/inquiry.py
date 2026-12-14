@@ -1,7 +1,7 @@
 """Class-conditional symptom questions and label facets for the teaching UI."""
 from functools import lru_cache
 import json
-from pathlib import Path
+from medical_app.common.paths import DATA
 
 OPTIONS = {
     "寒热": "怕冷 畏寒 发热 潮热 手足冷 五心烦热",
@@ -23,7 +23,7 @@ def facets(label):
 
 @lru_cache(maxsize=1)
 def profile():
-    path = Path(__file__).resolve().parents[1]/"data/syndrome/inquiry.json"
+    path = DATA / "syndrome/inquiry.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 

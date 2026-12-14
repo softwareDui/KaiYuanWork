@@ -10,7 +10,7 @@ export function createBoundaries(geometry) {
     new THREE.Vector3().fromBufferAttribute(points, i));
   const zones = vertices.map(locate);
   const line = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({
-    color: 0xe1fbff, transparent: true, opacity: 0.85, depthWrite: false,
+    color: 0xe0f1e9, transparent: true, opacity: 0.78, depthWrite: false,
   }));
   line.renderOrder = 2;
   let current;

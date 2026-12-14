@@ -1,20 +1,5 @@
 <template>
-  <main class="tcm-manage">
-    <div class="ui-ph">
-      <div>
-        <div class="ui-crumb"><b>03</b> / CASE MANAGEMENT</div>
-        <h1>医案管理 <span v-if="state" class="ui-badge" :class="isPinned || scope.afterVersionId ? 'warn' : 'acc'">{{ versionBadgeText }}</span></h1>
-      </div>
-      <div v-if="state" class="ui-act">
-        <span v-if="!state.online" class="ui-badge warn">自动采集不可用</span>
-        <button v-if="isPinned" type="button" class="ui-btn" @click="resetToLatest">回到最新版本 V{{ state.versionId }}</button>
-        <button type="button" class="ui-btn" :disabled="refreshing" @click="refresh(true)">{{ refreshing ? "刷新中…" : "刷新数据" }}</button>
-        <button type="button" class="ui-btn pri" :disabled="busy || !state.hasMore" @click="run">
-          {{ busy ? "正在采集中…" : pending ? "重试上次采集" : "立即采集" }}
-        </button>
-      </div>
-    </div>
-
+  <main class="tcm-manage" aria-label="医案管理">
     <!-- 1. 顶部统计、采集与导出、版本管理、字段质量诊断 -->
     <QualityOverview
       :state="state"
@@ -28,6 +13,7 @@
         <CollectionHub
           :state="state"
           :busy="busy"
+          :refreshing="refreshing"
           :interval-busy="intervalBusy"
           :error="error"
           :pending-request="pending || ''"
@@ -58,7 +44,6 @@
       </template>
     </QualityOverview>
 
-    <!-- 2. 多条件检索、保存方案、自动滚动演示、详情弹窗 -->
     <div ref="explorerAnchor">
       <CaseExplorer
         v-if="state"
@@ -323,11 +308,6 @@ export default {
   flex-direction: column;
   gap: 14px;
   color: var(--text);
-}
-
-.ui-ph h1 .ui-badge {
-  margin-left: 8px;
-  vertical-align: 4px;
 }
 
 .tm-collection-row {

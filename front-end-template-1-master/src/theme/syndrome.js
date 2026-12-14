@@ -22,10 +22,10 @@ export function syndromeVar(name, variant = "") {
   return slot ? `var(--p${slot}${variant})` : `var(--n2${variant === "a" || variant === "b" ? variant : ""})`;
 }
 
-// 方剂的颜色取它在当前数据里最常对应的证型（来自桑基图第一段的连线），没有就用中性色。
+// 采用桑基图中关联最强的证型作为方剂颜色。
 export function formulaSyndromes(links) {
   const best = new Map();
-  (links || []).forEach(([stage, syndrome, formula, value]) => {
+  links.forEach(([stage, syndrome, formula, value]) => {
     if (stage !== 0) return;
     const current = best.get(formula);
     if (!current || value > current.value) best.set(formula, { syndrome, value });

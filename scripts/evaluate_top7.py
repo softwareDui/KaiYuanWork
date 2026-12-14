@@ -1,7 +1,7 @@
 """Fit temperature on validation data and freeze it before evaluating test."""
 from train_top7 import OUT,save,BertForSequenceClassification,BertTokenizerFast
-from medical_app.syndrome import read,clean
-from medical_app.similar_cases import snippets
+from medical_app.prediction.text import read, clean
+from medical_app.prediction.similar_cases import snippets
 import torch
 
 

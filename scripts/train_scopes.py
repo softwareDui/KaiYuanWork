@@ -8,7 +8,8 @@ import torch
 from safetensors.torch import save_model, load_model
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from medical_app.syndrome import ROOT, TextCNN, encode, read, active
+from medical_app.prediction.text import ROOT, read
+from medical_app.prediction.syndrome import TextCNN, encode, active
 
 OUT = ROOT.parent / "syndrome_experiments"
 OUT.mkdir(exist_ok=True)

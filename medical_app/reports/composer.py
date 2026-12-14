@@ -27,8 +27,8 @@ from docx.shared import Cm, Pt, RGBColor
 from flask import request, send_file
 from werkzeug.exceptions import BadRequest
 
-from ..db import connect
-from .. import tcm_query as query
+from medical_app.common.db import connect
+from medical_app.cases import query
 from . import narrative, stats
 
 BLOCK_TYPES = {"text", "note", "kpi", "coverage", "ranking", "compare", "change", "trend"}
@@ -305,7 +305,7 @@ def _period_metrics(scope):
 
 def compose(data):
     """计算一份按模板组合的报告。预览与导出共用。"""
-    from . import describe
+    from medical_app.cases.description import describe
 
     blocks = _blocks(data)  # 先做格式校验，再访问数据库
     filters = data.get("filters", {})
@@ -321,6 +321,7 @@ def compose(data):
         completed = q.fetchone()["completed_at"].isoformat()
     results = []
     for block in blocks:
+        # 每个模板块接收同一份基础范围，预览和导出共用这里生成的报告内容。
         result = _compute(block, v, filters, scope, metrics, after)
         results.append(
             {
@@ -821,7 +822,7 @@ def _top_rule(paragraph, size=6):
 
 
 def register(bp):
-    from ..http import body, ok
+    from medical_app.common.http import body, ok
 
     @bp.post("/reports/template/generate")
     def template_preview():

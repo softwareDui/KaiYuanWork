@@ -12,7 +12,11 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from docx import Document
-from medical_app import create_app, db, tcm_dataset as ds, tcm_query as query, tcm_dashboard
+from medical_app import create_app
+from medical_app.common import db
+from medical_app.collection import dataset as ds
+from medical_app.cases import query
+from medical_app.dashboard import service as tcm_dashboard
 
 
 class GuardTests(unittest.TestCase):

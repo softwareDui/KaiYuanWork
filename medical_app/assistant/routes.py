@@ -3,7 +3,7 @@ import secrets
 from flask import Blueprint, request, g, jsonify
 from flask_socketio import emit
 from werkzeug.exceptions import HTTPException
-from ..http import ok, body
+from medical_app.common.http import ok, body
 from .contracts import AnalysisError, integer
 from .conversations import COOKIE, browser_owner, ConversationRepository
 from .tools import normalize_context, versions

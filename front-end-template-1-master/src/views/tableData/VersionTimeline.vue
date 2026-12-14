@@ -14,7 +14,6 @@
       <!-- 累计入库趋势（单轴） -->
       <div class="ver-chart-title">
         <span class="ui-lbl">累计入库 · 共 {{ versions.length }} 个版本</span>
-        <span class="ui-sub">悬停查看每批新增</span>
       </div>
       <div ref="chart" class="ver-chart-canvas" role="img" :aria-label="chartLabel"></div>
 

@@ -4,8 +4,9 @@ from functools import lru_cache
 from hashlib import sha256
 import json
 import re
-from .inquiry import OPTIONS
-from .syndrome import TOP7, clean, read
+from medical_app.prediction.inquiry import OPTIONS
+from .models.seven_models import TOP7
+from .text import clean, read
 
 PATH = TOP7 / "cases"
 TERMS = set((" ".join(OPTIONS.values()) + """
@@ -31,7 +32,7 @@ def digest(text):
 
 
 def training_formulas(ids):
-    from .tcm_dataset import DATASET, verify
+    from medical_app.collection.source import DATASET, verify
     files = sorted(DATASET.glob("*.jsonl"))
     verify([p.name for p in files])
     result = {}

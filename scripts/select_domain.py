@@ -6,8 +6,8 @@ import numpy as np
 import torch
 from train_prediction import OUTPUT, load, metrics, MAX_LENGTH
 from select_prediction import save_json
-from medical_app.prediction import classify, model, THRESHOLD
-from medical_app.prediction_features import cue_predictions, rerank
+from medical_app.prediction.disease import classify, model, accepted_prediction
+from medical_app.prediction.features import cue_predictions, rerank
 
 BASE = {"char-lr-1": .6, "macbert": .4}
 KEYS = ["char-lr-1", "macbert", "medical30k", "cues"]
@@ -71,7 +71,7 @@ def run():
             for name, scores in parts.items():
                 p, y = scores[sl], gold[sl]
                 correct = p.argmax(1) == y
-                accepted = (p.max(1) >= THRESHOLD) & (nearest[sl] >= .12)
+                accepted = accepted_prediction(p.max(1), nearest[sl])
                 report[name] = dict(metrics(p,y), accepted=int(accepted.sum()),
                                     accepted_correct=int((accepted & correct).sum()),
                                     false_positives=Counter(clf.classes_[p.argmax(1)[~correct]]))

@@ -14,7 +14,7 @@
         <span v-else :key="cell.key" class="hc zero" :title="cell.label + ' · 无同案记录'">0</span>
       </template>
     </div>
-    <div class="ui-legend ui-push heat-legend">
+    <div class="ui-legend heat-legend">
       <span class="ui-muted">相对最高值 {{ format(maximum) }} 次</span>
       <span v-for="(label, i) in legend" :key="label"><i class="ui-sw" :style="{ '--c': `var(--h${i + 1})`, boxShadow: 'none' }"></i>{{ label }}</span>
     </div>
@@ -66,11 +66,11 @@ export default {
 
 <style scoped>
 .board-matrix { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.heat { display: grid; gap: 4px; grid-auto-rows: minmax(40px, auto); }
+.heat { display: grid; gap: 3px; grid-template-rows: minmax(18px, auto); grid-auto-rows: minmax(var(--matrix-row, 27px), auto); }
 .hh { font-size: 12px; color: var(--text2); text-align: center; align-self: center; }
 .hh.row { text-align: right; padding-right: 8px; }
 .hc {
-  display: grid; place-items: center; min-height: 40px; margin: 0; padding: 0; border-radius: 6px;
+  display: grid; place-items: center; margin: 0; padding: 0; border-radius: 6px;
   border: 1px solid var(--line); font: 500 12.5px var(--mono); font-variant-numeric: tabular-nums;
   cursor: pointer; transition: box-shadow .15s, transform .15s;
 }
@@ -81,5 +81,5 @@ export default {
 button.hc:hover { box-shadow: 0 0 0 2px var(--accent-ring); }
 button.hc[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .hc.zero { background: var(--inset); color: var(--muted); cursor: default; }
-.heat-legend { padding-top: 12px; font-size: 11.5px; }
+.heat-legend { padding-top: 8px; font-size: 11.5px; }
 </style>

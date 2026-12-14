@@ -14,13 +14,13 @@
           <path d="M9 18h4l2-5 3.2 9 2.2-5H25" fill="none" style="stroke: var(--accent-hi)" stroke-width="1.7"
             stroke-linejoin="round" stroke-linecap="round" />
         </svg>
-        <span><b>中医医案数据观测台</b><span class="ui-tag">TCM CASE OBSERVATORY</span></span>
+        <b>中医医案数据观测台</b>
       </router-link>
 
       <nav class="nav" aria-label="主导航">
-        <router-link v-for="(item, i) in routerLink" :key="item.path" :to="item.path"
+        <router-link v-for="item in routerLink" :key="item.path" :to="item.path"
           :class="{ on: isActive(item.path) }" :aria-current="isActive(item.path) ? 'page' : null">
-          <i>{{ String(i + 1).padStart(2, "0") }}</i>{{ item.meta.name }}
+          {{ item.meta.name }}
         </router-link>
       </nav>
 
@@ -40,6 +40,7 @@
           <span class="ui-pill ui-mono ver" title="当前数据版本">V{{ collection.versionId }}</span>
         </template>
         <span class="clock">{{ date }}<b>{{ time }}</b></span>
+        <button v-if="showFullscreen" type="button" class="ui-btn sm" @click="$emit('fullscreen')">全屏展示</button>
       </div>
     </div>
   </header>
@@ -52,6 +53,7 @@ import { theme, setTheme } from "@/theme";
 const pad = (n) => String(n).padStart(2, "0");
 
 export default {
+  props: { showFullscreen: Boolean },
   data() {
     return { routerLink: [], theme, now: new Date(), collection: null };
   },
@@ -112,20 +114,17 @@ export default {
 }
 .brand { display: flex; align-items: center; gap: 11px; flex: none; color: var(--text); text-decoration: none; }
 .brand b { display: block; font-size: 17px; letter-spacing: .06em; font-weight: 700; }
-.brand .ui-tag { display: block; font-size: 9.5px; letter-spacing: .22em; }
 .nav { display: flex; gap: 2px; height: 100%; align-items: center; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .nav::-webkit-scrollbar { display: none; }
 .nav a {
-  position: relative; flex: none; display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px;
+  position: relative; flex: none; display: flex; align-items: center; height: 36px; padding: 0 13px;
   border-radius: 9px; color: var(--text2); font-size: 13.5px; text-decoration: none; transition: background .2s, color .2s;
 }
-.nav a i { font: 500 10px var(--mono); font-style: normal; color: var(--muted); }
 .nav a:hover { background: var(--btn); color: var(--text); }
 .nav a.on {
   background: var(--seg-on); color: var(--text); font-weight: 600;
   box-shadow: inset 0 1px 0 var(--hi2), 0 0 0 1px var(--line);
 }
-.nav a.on i { color: var(--accent-text); }
 .nav a.on::after {
   content: ""; position: absolute; left: 12px; right: 12px; bottom: -12px; height: 2px; border-radius: 2px;
   background: var(--accent); box-shadow: 0 0 calc(12px * var(--glowk)) var(--accent);
@@ -136,7 +135,7 @@ export default {
 .clock b { color: var(--text); font-weight: 600; margin-left: 6px; }
 @media (max-width: 1480px) { .ver { display: none; } }
 @media (max-width: 1400px) { .clock { display: none; } .top-in { gap: 18px; } }
-@media (max-width: 1280px) { .live, .brand .ui-tag { display: none; } .nav a { padding: 0 10px; } }
-@media (max-width: 1160px) { .nav a i { display: none; } .brand b { font-size: 15px; } }
+@media (max-width: 1280px) { .live { display: none; } .nav a { padding: 0 10px; } }
+@media (max-width: 1160px) { .brand b { font-size: 15px; } }
 @media print { .app-top { display: none; } }
 </style>

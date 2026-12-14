@@ -12,8 +12,9 @@ import torch
 from safetensors.torch import save_model
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from medical_app.tcm_dataset import DATASET, verify
-from medical_app.syndrome import ROOT, TextCNN, clean, encode, GramNet, grams, encode_grams
+from medical_app.collection.source import DATASET, verify
+from medical_app.prediction.text import ROOT, clean
+from medical_app.prediction.syndrome import TextCNN, encode, GramNet, grams, encode_grams
 
 
 def save(name, data):

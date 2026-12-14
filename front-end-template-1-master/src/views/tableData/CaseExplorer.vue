@@ -1,9 +1,9 @@
 <template>
-  <section class="ui-card tm-explorer" aria-label="多条件医案检索与数据演示">
+  <section class="ui-card tm-explorer" aria-label="医案检索">
     <!-- 顶部栏 -->
     <div class="explorer-head">
       <div>
-        <h3 class="panel-title">医案检索与数据演示</h3>
+        <h3 class="panel-title">医案检索</h3>
       </div>
 
       <div class="explorer-head-actions">
@@ -14,7 +14,7 @@
           :aria-pressed="autoScroll"
           @click="toggleAutoScroll"
         >
-          {{ autoScroll ? (scrollPaused ? "演示中（已暂停）" : "停止自动演示") : "自动滚动演示" }}
+          {{ autoScroll ? "停止自动滚动" : "自动滚动" }}
         </button>
         <button
           type="button"
@@ -400,7 +400,7 @@
           </div>
         </div>
 
-        <p class="detail-disclaimer">仅供教学，不作诊疗依据。</p>
+        <p class="detail-disclaimer">医案资料仅供参考，不作诊疗依据。</p>
       </div>
     </el-dialog>
   </section>
@@ -899,7 +899,6 @@ export default {
   background: var(--inset);
   color: var(--text);
   font-size: 13.5px;
-  color-scheme: dark;
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 

@@ -6,7 +6,7 @@ import time
 import torch
 from transformers import BertConfig, BertForSequenceClassification, BertTokenizerFast, get_linear_schedule_with_warmup
 from train_top7 import OUT as BASE
-from medical_app.syndrome import read,clean
+from medical_app.prediction.text import read, clean
 
 LAB = BASE.parent / "top7_trials"
 

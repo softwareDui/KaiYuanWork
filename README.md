@@ -2,12 +2,29 @@
 
 课程系统使用 Vue 2、Flask 和 MySQL 8。本地 v2 医案按批次进入课程库，模拟网站采集。累计数量、筛选结果、自动刷新和历史分析均基于已提交的数据。模型单独读取预测训练集。
 
+- [重构与答辩精读指南](docs/重构与答辩精读指南.md)
 - [开发交接与验收](docs/中医医案系统开发交接.md)
 - [数据包来源与复现](数据集说明.md)
+- [包结构、依赖方向与扩展方法](docs/任务4-系统重构.md)
+
+## 代码导航
+
+后端从 [应用工厂](medical_app/__init__.py) 进入。按业务分为 collection（采集）、cases（医案）、dashboard（大屏）、reports（报告）、assistant（分析助手）和 prediction（预测）。common 提供数据库连接、路径、事件、脱敏及 HTTP 工具。前端 [路由表](front-end-template-1-master/src/router/index.js) 按需加载六个页面。
+
+分包后请使用下方新命令启动调度器和校验数据。若已有旧版 Flask 或调度器进程，请在下次启动时重启，避免旧进程继续执行旧代码。HTTP 地址和数据库结构保持不变。
 
 ## 首次准备
 
 Windows 需要 Python 3.12、Node.js、npm 和运行中的 MySQL 8。助手迁移还需 Java 17 或 21 和 Flyway CLI。请拉取 `zhonyao_data_rework` 分支。仓库附带预测页使用的 BGE 七证模型和分词器。医案由组员在本机从公开来源生成，请先阅读[数据集说明](数据集说明.md)。
+
+首次加入项目时，在 PowerShell 中克隆开发分支。
+
+```powershell
+git clone --branch zhonyao_data_rework https://github.com/softwareDui/KaiYuanWork.git
+cd KaiYuanWork
+```
+
+已有仓库的组员请先保存本地改动，然后在仓库根目录执行 `git fetch origin`、`git switch zhonyao_data_rework` 和 `git pull --ff-only`。保留本地配置与数据，依赖变更后重新安装依赖。
 
 在项目根目录用 PowerShell 执行。校验应输出五个文件的行数和 SHA-256。
 
@@ -15,7 +32,7 @@ Windows 需要 Python 3.12、Node.js、npm 和运行中的 MySQL 8。助手迁�
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-prediction.txt
 .\.venv\Scripts\python.exe scripts/setup_data.py
-.\.venv\Scripts\python.exe -m medical_app.tcm_dataset
+.\.venv\Scripts\python.exe -m medical_app.collection.dataset
 cd front-end-template-1-master
 npm.cmd ci
 cd ..
@@ -66,10 +83,22 @@ npm.cmd run serve -- --host 127.0.0.1 --port 8080
 **需要定时采集时**，在第三个终端从根目录启动调度器，再到医案管理开启自动采集。
 
 ```powershell
-.\.venv\Scripts\python.exe -m medical_app.scheduler
+.\.venv\Scripts\python.exe -m medical_app.collection.scheduler
 ```
 
 自动采集默认暂停。开启后从上次成功采集起计时，已满 5 分钟会在下次检查时执行。演示结束请暂停自动采集。终端中按 Ctrl+C 停服务。
+
+## 开发自检
+
+在项目根目录执行。部分集成测试需要额外配置，运行时会显示跳过原因。
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+node --test tests/*.test.mjs
+cd front-end-template-1-master
+npm.cmd run build
+cd ..
+```
 
 ## 常见问题
 

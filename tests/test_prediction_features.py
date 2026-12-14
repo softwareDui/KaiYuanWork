@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from medical_app.prediction_features import cues, rerank
+from medical_app.prediction.features import cues, rerank
 
 
 class PredictionFeaturesTests(unittest.TestCase):

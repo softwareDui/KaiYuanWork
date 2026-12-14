@@ -1,47 +1,42 @@
 import Vue from 'vue'
 import VueRouter from 'vue-router'
-import Index from '../views/Index.vue'
-import Pred from '../views/Pred.vue'
-import TableData from '../views/TableData.vue'
-import Report from '../views/Report.vue'
-import AiChat from '../views/AiChat.vue'
-import GroupCompare from '../views/GroupCompare.vue'
 
 Vue.use(VueRouter)
 
+// 各页面独立打包，访问预测页时才加载人体模型相关依赖。
 const routes = [{
     path: '/',
     name: 'Index',
-    component: Index,
+    component: () => import(/* webpackChunkName: "index" */ "../views/Index.vue"),
     meta: { name: '首页' }
 }, {
     path: '/pred',
     name: 'Pred',
-    component: Pred,
+    component: () => import(/* webpackChunkName: "pred" */ "../views/Pred.vue"),
     meta: { name: "中医证型预测" }
-}, 
+},
 {
     path: '/tableData',
     name: 'TableData',
-    component: TableData,
+    component: () => import(/* webpackChunkName: "tabledata" */ "../views/TableData.vue"),
     meta: { name: "医案管理" }
 },
 {
     path: '/report',
     name: 'Report',
-    component: Report,
+    component: () => import(/* webpackChunkName: "report" */ "../views/Report.vue"),
     meta: { name: "报告生成" }
 },
 {
     path: '/ai-chat',
     name: 'AiChat',
-    component: AiChat,
+    component: () => import(/* webpackChunkName: "aichat" */ "../views/AiChat.vue"),
     meta: { name: "分析助手" }
 },
 {
     path: '/group-compare',
     name: 'GroupCompare',
-    component: GroupCompare,
+    component: () => import(/* webpackChunkName: "groupcompare" */ "../views/GroupCompare.vue"),
     meta: { name: "分组对比" }
 },
 {

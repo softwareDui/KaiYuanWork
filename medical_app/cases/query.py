@@ -1,13 +1,14 @@
 """Version-scoped queries shared by tables, comparisons, reports and the assistant."""
 
 import json
-import re
 from collections import Counter
 from functools import lru_cache
 
 from werkzeug.exceptions import BadRequest, NotFound
-from .db import connect
-from .tcm_dataset import latest
+from medical_app.common.db import connect
+from medical_app.common.privacy import redact
+from medical_app.collection.projection import FILTER_PARTS, COVERAGE as BOARD_COVERAGE
+from medical_app.collection.dataset import latest
 
 DIMENSIONS = {
     "syndrome": "证型",
@@ -89,8 +90,6 @@ def condition(key, value, terms, args):
 
 def chart_condition(chart, terms, args):
     """Mirror the board's paired selectors for case lists and analysis."""
-    from .tcm_dashboard import FILTER_PARTS
-    from .tcm_dataset import COVERAGE as BOARD_COVERAGE
 
     if not isinstance(chart, dict):
         raise BadRequest("图表筛选无效")
@@ -144,6 +143,7 @@ def normalize_batch_ids(raw):
 
 
 def scope(v, filters, after=None, item=None, batch_ids=None):
+    """普通版本累计到 v，区间查询排除起点，指定批次则只取所选集合。条件与参数分开传递。"""
     if not isinstance(filters, dict):
         raise BadRequest("筛选条件应为对象")
     if batch_ids is not None:
@@ -356,11 +356,6 @@ def compare_many(scopes, key, limit=25, sort="range", denominator="total"):
             dict(category(key, k), counts=[s[k] for s in series]) for k in keys
         ],
     }
-
-
-def redact(text):
-    text = re.sub(r"[\w.+-]+@[\w.-]+|\d{7,}[Xx]?", "〔已隐去〕", text)
-    return re.sub(r"(姓名|住址|电话|身份证|联系人)[：:\s]*[^，。；\n]+", r"\1〔已隐去〕", text)
 
 
 COLUMNS = """uid,batch_id,projection,raw_record->>'$.chief_complaint' AS complaint,

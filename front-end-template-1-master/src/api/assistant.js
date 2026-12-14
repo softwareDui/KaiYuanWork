@@ -13,7 +13,6 @@ export const assistantState = Vue.observable({
   drawerOpen: false,
   opening: false,
   drawerContext: null,
-  demoEvidence: null,
   listHasMore: true,
 });
 let socket;
@@ -293,7 +292,6 @@ export function startChartAnalysis(context, question) {
 async function openChartAnalysis(context, question) {
   assistantState.drawerOpen = true;
   assistantState.drawerContext = JSON.parse(JSON.stringify(context));
-  assistantState.demoEvidence = null;
   assistantState.opening = true;
   try {
     await initializeAssistant();
@@ -324,12 +322,6 @@ async function openChartAnalysis(context, question) {
   }
 }
 
-export function openDemoAnalysis(evidence) {
-  assistantState.demoEvidence = JSON.parse(JSON.stringify(evidence));
-  assistantState.drawerContext = assistantState.demoEvidence.context;
-  assistantState.opening = false;
-  assistantState.drawerOpen = true;
-}
 
 export async function checkLatestVersion() {
   const data = (await http.get("/assistant/versions")).data;

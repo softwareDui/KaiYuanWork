@@ -13,8 +13,8 @@ from functools import lru_cache
 import numpy as np
 from scipy import stats as sps
 
-from ..db import connect
-from .. import tcm_query as query
+from medical_app.common.db import connect
+from medical_app.cases import query
 
 AGE_BANDS = ["0～17 岁", "18～29 岁", "30～44 岁", "45～59 岁", "60～74 岁", "≥75 岁"]
 BMI_BANDS = [("偏瘦（<18.5）", 0, 18.5), ("正常（18.5～23.9）", 18.5, 24), ("超重（24.0～27.9）", 24, 28), ("肥胖（≥28.0）", 28, 999)]

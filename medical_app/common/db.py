@@ -2,13 +2,12 @@
 
 import os
 import re
-from pathlib import Path
+from .paths import ROOT
 
 import pymysql
 from dotenv import load_dotenv
 from pymysql.cursors import DictCursor
 
-ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env.tcm")
 COURSE_TABLES = {"tcm_state", "tcm_batches", "tcm_records", "tcm_settings"}
 ASSISTANT_TABLES = {"assistant_conversations", "assistant_turns", "flyway_schema_history"}

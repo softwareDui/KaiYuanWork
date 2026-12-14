@@ -1,8 +1,8 @@
 """注册只读分析工具，与页面共用同一批已提交的医案记录。"""
 from copy import deepcopy
 from werkzeug.exceptions import BadRequest
-from .. import tcm_query as q
-from ..reports import describe
+from medical_app.cases import query as q
+from medical_app.cases.description import describe
 from .charts import CHARTS, snapshot
 
 FILTERS = {"type": "object", "properties": {
@@ -51,7 +51,7 @@ def normalize_context(value):
 
 
 def versions():
-    from ..db import connect
+    from medical_app.common.db import connect
     with connect() as connection, connection.cursor() as cursor:
         cursor.execute("SELECT id,total,added,completed_at FROM tcm_batches ORDER BY id DESC LIMIT 100")
         return [{**row, "completed_at": str(row["completed_at"])} for row in cursor]

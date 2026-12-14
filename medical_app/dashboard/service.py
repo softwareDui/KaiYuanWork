@@ -4,28 +4,13 @@ from collections import Counter, defaultdict
 from functools import lru_cache
 import json
 from sys import intern
-from threading import Lock
 
-from flask import Blueprint, jsonify, request
 from pymysql.cursors import SSDictCursor
 
-from .db import connect
-from .tcm_dataset import COVERAGE, covered, selector, status
+from medical_app.common.db import connect
+from medical_app.collection.projection import COVERAGE, covered, selector
 
-bp = Blueprint("tcm_dashboard", __name__)
 SEXES = ("女", "男", "")
-FILTER_PARTS = {
-    "age": 1,
-    "diagnosis": 1,
-    "symptom": 1,
-    "ageSymptom": 2,
-    "herbs": 2,
-    "syndromeFormula": 2,
-    "formulaHerb": 2,
-    "coverage": 1,
-    "syndrome": 1,
-    "formula": 1,
-}
 
 
 def top(counts, maximum):
@@ -187,9 +172,6 @@ def older_details(sex, kind, parts, before):
     return detail_page(rows)
 
 
-lock = Lock()
-
-
 @lru_cache(maxsize=24)
 def aggregate(version, sex, kind, parts):
     rows = []
@@ -217,26 +199,3 @@ def aggregate(version, sex, kind, parts):
                     row.update(batch=item["batch_id"], cursor=(item["batch_id"], item["seq"]))
                     rows.append(row)
     return {**summarize(rows, batches), **detail_page(rows[-50:][::-1])}
-
-
-@bp.get("/tcm/dashboard")
-def get_dashboard():
-    sex = request.args.get("sex", "")
-    kind = request.args.get("filter", "")
-    parts = request.args.getlist("value")
-    valid = sex in SEXES and len(parts) == FILTER_PARTS.get(kind, -1 if kind else 0)
-    if valid and kind in ("age", "ageSymptom", "diagnosis"):
-        valid = parts[0] in [str(i) for i in range(4 if kind == "diagnosis" else 6)]
-    if valid and kind == "coverage":
-        valid = parts[0] in COVERAGE
-    if not valid or any(not part or len(part) > 4096 for part in parts):
-        return jsonify(code=400, message="首页筛选条件无效。"), 400
-    if "before" in request.args:
-        cursor = request.args["before"].split(",")
-        if len(cursor) != 2 or not all(v.isdecimal() and len(v) <= 20 for v in cursor):
-            return jsonify(code=400, message="病例位置无效"), 400
-        return jsonify(code=200, data=older_details(sex, kind, parts, tuple(map(int, cursor))))
-    with lock:
-        progress = status()
-        panels = aggregate(progress["versionId"], sex, kind, tuple(parts))
-    return jsonify(code=200, data=dict(panels, progress=progress))

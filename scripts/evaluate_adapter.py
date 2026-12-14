@@ -33,7 +33,7 @@ def run():
         report[split] = dict(n=len(y),coarse=measure(g,target),fine=measure(original.lerp(f,strength),y),
                              base=measure(original,y))
         print(split,strength,report[split])
-    from medical_app.hierarchy_net import SyndromeTransformer
+    from medical_app.prediction.models.hierarchy_net import SyndromeTransformer
     from safetensors.torch import save_model
     deployed = SyndromeTransformer(model.bert.config,len(groups),strength)
     deployed.encoder.load_state_dict(model.bert.bert.state_dict())

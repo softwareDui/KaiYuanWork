@@ -36,7 +36,6 @@
       <button v-for="name in details" :key="name" type="button" class="ui-chip" @click="insert(name)"
         @mouseenter="mark(name)" @mouseleave="mark('')" :aria-pressed="String(selected === name)">{{ name }}</button>
     </div>
-    <p class="ui-note tip">拖动旋转、滚轮缩放；点击身体部位会把部位名插入症状描述。</p>
   </section>
 </template>
 <script>
@@ -101,9 +100,9 @@ export default {
 .boundary { display: inline-flex; align-items: center; gap: 6px; color: var(--text2); font-size: 12.5px; cursor: pointer; }
 .boundary input { accent-color: var(--accent); margin: 0; }
 .stage {
-  --stage-ink: #E6EEF2; --stage-chip: #0F1A21B8; --stage-line: #FFFFFF2E; --stage-accent: #5FD3E0;
+  --stage-ink: #E6F2EC; --stage-chip: #101D19B8; --stage-line: #FFFFFF2E; --stage-accent: #86DDC5;
   position: relative; flex: 1; min-height: clamp(360px, 51vh, 620px); border-radius: 12px; overflow: hidden;
-  background: radial-gradient(ellipse at 50% 42%, #24414F, #101B22 76%);
+  background: radial-gradient(ellipse at 50% 42%, #263F3A, #111D1B 76%);
   box-shadow: inset 0 0 0 1px var(--line2);
 }
 canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
@@ -117,15 +116,15 @@ canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%
 .back { position: absolute; left: 12px; top: 12px; }
 .hint, .loading {
   position: absolute; top: 12px; left: 12px; padding: 6px 12px; border-radius: 8px; pointer-events: none;
-  background: #0B1418EB; color: var(--stage-accent); font-size: 13px;
+  background: #0C1714EB; color: var(--stage-accent); font-size: 13px;
 }
 .pin {
   position: absolute; pointer-events: none; width: 7px; height: 7px; border: 2px solid white;
-  border-radius: 50%; background: #109594; transform: translate(-50%, -50%);
+  border-radius: 50%; background: var(--stage-accent); transform: translate(-50%, -50%);
 }
-.hint { white-space: nowrap; left: 20px; top: -34px; padding: 4px 9px; border: 1px solid #86E6F2; font-size: 14px; }
+.hint { white-space: nowrap; left: 20px; top: -34px; padding: 4px 9px; border: 1px solid var(--stage-accent); font-size: 14px; }
 .hint::before {
-  content: ""; position: absolute; width: 20px; height: 1px; background: #BDFAFF;
+  content: ""; position: absolute; width: 20px; height: 1px; background: var(--stage-accent);
   right: 100%; top: 100%; transform: rotate(-32deg); transform-origin: right;
 }
 .hint.flip { left: auto; right: 20px; }
@@ -137,7 +136,6 @@ canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%
 .selectors { display: flex; align-items: center; gap: 10px; }
 .selectors select { flex: 1; }
 .parts { gap: 6px; }
-.tip { margin-top: auto; }
 @media (max-width: 500px) {
   .stage button { padding: 5px; font-size: 12px; }
   .angles { right: 4px; }

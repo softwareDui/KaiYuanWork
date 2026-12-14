@@ -1,8 +1,8 @@
 """医案读取。每次查询独立管理连接，分块迭代期间保持游标打开。"""
 from pymysql.cursors import SSDictCursor
 
-from . import tcm_query as query
-from .db import connect
+from medical_app.cases import query
+from medical_app.common.db import connect
 
 
 def batches():
@@ -21,6 +21,7 @@ def find(uid, version):
 
 
 def chunks(selection, *, limit=None):
+    """生成器分块读取，调用方消费完毕后才关闭连接。最终文件仍可能占用内存。"""
     where, args = selection
     with connect() as c, c.cursor(SSDictCursor) as q:
         sql = f"SELECT {query.COLUMNS} FROM tcm_records WHERE {where} ORDER BY seq DESC"

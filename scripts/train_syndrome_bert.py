@@ -7,7 +7,7 @@ import torch
 from transformers import BertForSequenceClassification, BertTokenizerFast, get_linear_schedule_with_warmup
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from medical_app.syndrome import ROOT
+from medical_app.prediction.text import ROOT
 from train_syndrome import save
 
 

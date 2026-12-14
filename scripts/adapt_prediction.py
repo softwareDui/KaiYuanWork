@@ -8,7 +8,7 @@ from transformers import BertForMaskedLM, BertTokenizerFast, get_linear_schedule
 from train_prediction import ROOT, OUTPUT, load
 from expand_tcm_training_set import description_group, rows, training_label
 from prepare_tcm_dataset import NON_ALPHANUMERIC, normalized, ALIASES
-from medical_app.tcm_dataset import DATASET, verify
+from medical_app.collection.source import DATASET, verify
 
 DEST = OUTPUT / "domain30k"
 

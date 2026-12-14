@@ -42,17 +42,12 @@ function radarChart({ radar }, t) {
   };
 }
 
-// 桑基图保持 GitHub 原版配置（节点色、渐变连线、中间列深底标签）；只有两侧标签色随主题，
-// 否则日间浅色底上会看不清。
 function flowChart({ flow }, t) {
   const nodes = new Map();
-  const colors = ["#62e8ff", "#9693ff", "#c4a8ff"];
-  const ink = t["sk-ink"];
+  const colors = [t.h4, t["sk-formula"], t["sk-herb"]];
   const node = (depth, label) => {
     const name = depth + ":" + label;
-    // 中间列标签沿用原版的深底浅字，不能被主题色覆盖。
-    const color = depth === 1 ? "#eaf7ff" : ink;
-    if (!nodes.has(name)) nodes.set(name, { name, label: { formatter: label, color },
+    if (!nodes.has(name)) nodes.set(name, { name, label: { formatter: label },
       depth, itemStyle: { color: colors[depth] } });
     return name;
   };
@@ -67,14 +62,14 @@ function flowChart({ flow }, t) {
       data.choice ? data.choice.label + ("\n当前范围内 " + data.support + " 条医案\n") + data.value + " 次药味关联" : data.label.formatter },
     series: [{ type: "sankey", data: [...nodes.values()], links, nodeWidth: 5, nodeGap: 8,
       left: "20%", right: "18%", top: 5, bottom: 6,
-      draggable: false, emphasis: { focus: "adjacency" },
-      label: { fontSize: 12, distance: 5, width: 65, overflow: "truncate", fontFamily: t.sans },
+      draggable: false, emphasis: { focus: "adjacency", lineStyle: { opacity: 0.88 } },
+      label: { color: t["sk-ink"], fontSize: 12, distance: 5, width: 65, overflow: "truncate", fontFamily: t.sans },
       levels: [
         { depth: 0, label: { position: "left" } },
-        { depth: 1, label: { position: "inside", color: "#eaf7ff", backgroundColor: "#14244d", padding: 3 } },
+        { depth: 1, label: { position: "inside", color: "#F3F8F3", backgroundColor: "#254D46", padding: 3 } },
         { depth: 2, label: { position: "right" } },
       ],
-      lineStyle: { color: "gradient", opacity: 0.62, curveness: 0.56 },
+      lineStyle: { color: "gradient", opacity: 0.48, curveness: 0.56 },
     }],
   };
 }

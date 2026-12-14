@@ -1,9 +1,9 @@
-"""Run with python -m medical_app.scheduler after the web service has initialized."""
+"""Run with python -m medical_app.collection.scheduler after the web service has initialized."""
 
 import logging
 import time
-from .db import connect
-from .tcm_dataset import collect, now
+from medical_app.common.db import connect
+from medical_app.collection.dataset import collect, now
 
 
 def run():

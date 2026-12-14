@@ -1,8 +1,5 @@
 <template>
-  <main class="gc-stage">
-    <div class="ui-ph">
-      <div><div class="ui-crumb"><b>06</b> / GROUP COMPARE</div><h1>分组对比</h1></div>
-    </div>
+  <main class="gc-stage" aria-label="分组对比">
     <!-- 顶部观测控制条（单行 52px，对齐首页深海科技质感） -->
     <header class="cmd-bar corner-box">
       <div class="bar-left">
@@ -92,9 +89,6 @@
         <header class="panel-strip">
           <div class="strip-left">
             <h2>{{ labels[applied.dimension] }}差异对比</h2>
-            <span v-if="autoSwitchReason" class="auto-pill" :title="autoSwitchReason">
-              ✦ {{ autoSwitchReason }}
-            </span>
           </div>
           <div class="strip-right">
             <div class="view-switch" role="tablist">
@@ -240,9 +234,6 @@
           <header class="panel-strip compact">
             <div class="strip-left">
               <h3>{{ activePortrait ? activePortrait.label : "辅助画像" }}</h3>
-              <span class="sub-tag" v-if="hiddenPortraitCount > 0" :title="hiddenPortraitTooltip">
-                已隐藏 {{ hiddenPortraitCount }} 个无差异图
-              </span>
             </div>
           </header>
 
@@ -265,7 +256,7 @@
 
           <div class="portrait-body">
             <div v-if="valuablePortraits.length" ref="secondary" class="chart-fill"></div>
-            <div v-else class="empty-state">当前各组在年龄、性别、药味数等辅助维度上无显著差异。</div>
+            <div v-else class="empty-state">暂无辅助对比结果</div>
           </div>
         </article>
 
@@ -273,7 +264,7 @@
         <article class="tcm-panel corner-box topdiff-card">
           <header class="panel-strip compact">
             <div class="strip-left">
-              <h3>显著差异</h3>
+              <h3>差异排行</h3>
             </div>
             <div class="strip-right">
               <button class="act-btn" @click="setMainView('table')">查看全部 {{ rows.length }} 项</button>
@@ -733,7 +724,6 @@ export default {
       result: null,
       applied: null,
       appliedUnits: [],
-      autoSwitchReason: "",
       mainView: "chart",
       sortKey: "range",
       denominator: "total",
@@ -879,7 +869,6 @@ export default {
           valuable: true,
           score: 999,
           diffLabel: "",
-          reason: "",
         });
       }
 
@@ -895,7 +884,6 @@ export default {
         valuable: !ageSameLocked && ageDiff >= 1.0,
         score: ageDiff,
         diffLabel: ageDiff >= 1 ? `Δ${ageDiff.toFixed(0)}%` : "",
-        reason: ageSameLocked ? "同年龄段或主维度已为年龄" : "各组年龄分布几乎无差异",
       });
 
       const sexLocked =
@@ -912,7 +900,6 @@ export default {
         valuable: !sexLocked && sexDiff >= 1.0,
         score: sexDiff,
         diffLabel: sexDiff >= 1 ? `Δ${sexDiff.toFixed(0)}%` : "",
-        reason: sexLocked ? "已按性别分组或主维度已为性别" : "各组性别比例无显著差异",
       });
 
       const herbDiff = this.bucketMaxSpread(profiles, "herbBands");
@@ -923,7 +910,6 @@ export default {
         valuable: herbDiff >= 1.0,
         score: herbDiff,
         diffLabel: herbDiff >= 1 ? `Δ${herbDiff.toFixed(0)}%` : "",
-        reason: "各组处方药味数分布几乎一致",
       });
 
       const bmiValidGroups = profiles.filter((p) => (p.bmiValid || 0) >= 5).length;
@@ -935,7 +921,6 @@ export default {
         valuable: bmiValidGroups >= 2 && bmiDiff >= 1.0,
         score: bmiDiff,
         diffLabel: bmiDiff >= 1 ? `Δ${bmiDiff.toFixed(0)}%` : "",
-        reason: bmiValidGroups < 2 ? "有效 BMI 样本不足" : "各组 BMI 分布无显著差异",
       });
 
       if (this.mode === "groups") {
@@ -947,7 +932,6 @@ export default {
           valuable: maxOv.count > 0,
           score: maxOv.rate,
           diffLabel: maxOv.count > 0 ? `${maxOv.rate.toFixed(0)}%` : "",
-          reason: "各组完全互斥（0 重叠）",
         });
       }
 
@@ -959,7 +943,6 @@ export default {
         valuable: covDiff >= 3.0,
         score: covDiff * 0.7,
         diffLabel: covDiff >= 3 ? `Δ${covDiff.toFixed(0)}%` : "",
-        reason: "各组字段记录完整度基本一致",
       });
 
       return list;
@@ -971,16 +954,6 @@ export default {
         return fallback ? [fallback] : [];
       }
       return valid.slice().sort((a, b) => b.score - a.score);
-    },
-    hiddenPortraits() {
-      const keep = new Set(this.valuablePortraits.map((p) => p.key));
-      return this.portraitCandidates.filter((p) => !keep.has(p.key));
-    },
-    hiddenPortraitCount() {
-      return this.hiddenPortraits.length;
-    },
-    hiddenPortraitTooltip() {
-      return this.hiddenPortraits.map((p) => `${p.short}（${p.reason}）`).join("；");
     },
     activePortrait() {
       return this.valuablePortraits.find((t) => t.key === this.secondaryTab) || this.valuablePortraits[0] || null;
@@ -1505,7 +1478,6 @@ export default {
       });
     },
     resolveEffectiveDimension(units, manualOverride) {
-      this.autoSwitchReason = "";
       if (manualOverride || this.mode !== "groups") return this.dimension;
       const filtersList = units.map((u) => u.filters || {});
       const cur = this.dimension;
@@ -1514,7 +1486,6 @@ export default {
       const next = priority.find((d) => d !== cur && !this.isDimensionLockedByAllGroups(filtersList, d));
       if (next) {
         this.dimension = next;
-        this.autoSwitchReason = `已自动切换（原“${labels[cur]}”被筛选条件锁定，无对比价值）`;
         return next;
       }
       return cur;
@@ -1547,7 +1518,6 @@ export default {
       this.focusedIdx = null;
       this.baselineIdx = 0;
       this.userPickedChartType = false;
-      this.autoSwitchReason = "";
       this.error = "";
       this.clearCharts();
       if (this.canAnalyze) this.analyze(false);
@@ -1701,12 +1671,9 @@ export default {
         .map((u, i) => {
           const d = this.denomOf(i);
           const pctStr = d ? row.shares[i].toFixed(2) + "%" : "—";
-          return (
-            `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${u.color};margin-right:6px;"></span>` +
-            `${u.label}：<b>${row.counts[i].toLocaleString()}</b> 条（${pctStr}）`
-          );
+          return `${u.label}：${row.counts[i].toLocaleString()} 条（${pctStr}）`;
         })
-        .join("<br/>");
+        .join("\n");
     },
     renderCharts() {
       if (this.mainView === "chart") this.renderMain();
@@ -1749,14 +1716,12 @@ export default {
               const gIdx = p[0].dataIndex;
               const u = units[gIdx];
               return (
-                `<b>${u.label}</b>（${u.scope}）<br/>` +
+                `${u.label}（${u.scope}）\n` +
                 rows
                   .map(
-                    (r, k) =>
-                      `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${lineColors[k]};margin-right:6px;"></span>` +
-                      `${r.name}：<b>${r.shares[gIdx].toFixed(2)}%</b>（${r.counts[gIdx]} 条）`
+                    (r) => `${r.name}：${r.shares[gIdx].toFixed(2)}%（${r.counts[gIdx]} 条）`
                   )
-                  .join("<br/>")
+                  .join("\n")
               );
             },
           },
@@ -1861,7 +1826,7 @@ export default {
                   : diff > 0
                   ? `${uA.label} 显著偏高 (+${diff.toFixed(2)}pp)`
                   : `${uB.label} 显著偏高 (+${(-diff).toFixed(2)}pp)`;
-              return `<b>${r.name}</b><br/>${this.tipLines(r)}<br/><span style="color:${T["accent-text"]}">${bias}</span>`;
+              return `${r.name}\n${this.tipLines(r)}\n${bias}`;
             },
           },
           grid: { left: 60, right: 34, top: 26, bottom: 48 },
@@ -1929,7 +1894,7 @@ export default {
             formatter: (p) => {
               const r = rows[p[0].dataIndex];
               const diff = r.shares[0] - r.shares[1];
-              return `<b>${r.name}</b><br/>${this.tipLines(r)}<br/><span style="color:${T["accent-text"]}">差值（A − B）：${diff >= 0 ? "+" : ""}${diff.toFixed(2)} pp</span>`;
+              return `${r.name}\n${this.tipLines(r)}\n差值（A − B）：${diff >= 0 ? "+" : ""}${diff.toFixed(2)} pp`;
             },
           },
           legend: {
@@ -2023,7 +1988,7 @@ export default {
           textStyle: { color: INK },
           tooltip: {
             ...this.baseTooltip("axis"),
-            formatter: (p) => `<b>${rows[p[0].dataIndex].name}</b><br/>${this.tipLines(rows[p[0].dataIndex])}`,
+            formatter: (p) => `${rows[p[0].dataIndex].name}\n${this.tipLines(rows[p[0].dataIndex])}`,
           },
           legend: { data: units.map((u) => u.label), bottom: 4, left: 8, itemWidth: 11, itemHeight: 9, textStyle: { color: INK, fontSize: 12.5 } },
           grid: { left: 148, right: 42, top: 12, bottom: 40 },
@@ -2073,7 +2038,7 @@ export default {
             formatter: (p) => {
               const [xIdx, yIdx] = p.value;
               const r = rows[yIdx];
-              return `<b>${r.name}</b><br/>${units[xIdx].label}：<b>${r.counts[xIdx].toLocaleString()}</b> 条（${r.shares[xIdx].toFixed(2)}%）`;
+              return `${r.name}\n${units[xIdx].label}：${r.counts[xIdx].toLocaleString()} 条（${r.shares[xIdx].toFixed(2)}%）`;
             },
           },
           grid: { left: 148, right: 20, top: 34, bottom: 40 },
@@ -2138,13 +2103,13 @@ export default {
             formatter: (p) => {
               const r = rows[p[0].dataIndex];
               return (
-                `<b>${r.name}</b><br/>基准 ${units[bIdx].label}：${r.shares[bIdx].toFixed(2)}%<br/>` +
+                `${r.name}\n基准 ${units[bIdx].label}：${r.shares[bIdx].toFixed(2)}%\n` +
                 others
                   .map((o) => {
                     const d = r.shares[o.idx] - r.shares[bIdx];
-                    return `${o.label}：${r.shares[o.idx].toFixed(2)}%（<b>${d >= 0 ? "+" : ""}${d.toFixed(2)}pp</b>）`;
+                    return `${o.label}：${r.shares[o.idx].toFixed(2)}%（${d >= 0 ? "+" : ""}${d.toFixed(2)}pp）`;
                   })
-                  .join("<br/>")
+                  .join("\n")
               );
             },
           },
@@ -2212,14 +2177,13 @@ export default {
             formatter: (p) => {
               const b = p[0].dataIndex;
               return (
-                `<b>${this.ages[b]}</b><br/>` +
+                `${this.ages[b]}\n` +
                 units
                   .map(
                     (u, i) =>
-                      `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${u.color};margin-right:6px;"></span>` +
-                      `${u.label}：<b>${matrices[i].pcts[b]}%</b>（${matrices[i].raw[b]} 条${matrices[i].avg != null ? ` · 均${matrices[i].avg}岁` : ""}）`
+                      `${u.label}：${matrices[i].pcts[b]}%（${matrices[i].raw[b]} 条${matrices[i].avg != null ? ` · 均${matrices[i].avg}岁` : ""}）`
                   )
-                  .join("<br/>")
+                  .join("\n")
               );
             },
           },
@@ -2293,12 +2257,11 @@ export default {
               const i = p[0].dataIndex;
               const m = matrices[i];
               return (
-                `<b>${units[i].label}</b>（有效 ${m.sum.toLocaleString()} 条${m.avg != null ? ` · 均 BMI ${m.avg}` : ""}）<br/>` +
+                `${units[i].label}（有效 ${m.sum.toLocaleString()} 条${m.avg != null ? ` · 均 BMI ${m.avg}` : ""}）\n` +
                 BMI_BAND_LABELS.map(
                   (lb, k) =>
-                    `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${bmiColors[k]};margin-right:6px;"></span>` +
-                    `${lb}：<b>${m.pcts[k]}%</b>（${m.raw[k]} 条）`
-                ).join("<br/>")
+                    `${lb}：${m.pcts[k]}%（${m.raw[k]} 条）`
+                ).join("\n")
               );
             },
           },
@@ -2355,8 +2318,8 @@ export default {
               formatter: (p) => {
                 const i = p[0].dataIndex;
                 return (
-                  `<b>${units[i].label}</b><br/>` +
-                  bucketLabels.map((lb, k) => `${lb}：<b>${matrices[i].pcts[k]}%</b>（${matrices[i].raw[k]}）`).join("<br/>")
+                  `${units[i].label}\n` +
+                  bucketLabels.map((lb, k) => `${lb}：${matrices[i].pcts[k]}%（${matrices[i].raw[k]}）`).join("\n")
                 );
               },
             },
@@ -2388,7 +2351,7 @@ export default {
             ...this.baseTooltip("axis"),
             formatter: (p) => {
               const b = p[0].dataIndex;
-              return `<b>${bucketLabels[b]}</b><br/>` + units.map((u, i) => `${u.label}：<b>${matrices[i].pcts[b]}%</b>（${matrices[i].raw[b]}）`).join("<br/>");
+              return `${bucketLabels[b]}\n` + units.map((u, i) => `${u.label}：${matrices[i].pcts[b]}%（${matrices[i].raw[b]}）`).join("\n");
             },
           },
           legend: { data: units.map((u) => u.label), bottom: 0, itemWidth: 10, itemHeight: 8, textStyle: { color: INK, fontSize: 11.5 } },
@@ -2441,7 +2404,7 @@ export default {
             textStyle: { color: INK },
             tooltip: {
               ...this.baseTooltip("item"),
-              formatter: (p) => `<b>${p.seriesName}</b><br/>${p.name}：<b>${p.value.toLocaleString()}</b> 条（${p.percent}%）`,
+              formatter: (p) => `${p.seriesName}\n${p.name}：${p.value.toLocaleString()} 条（${p.percent}%）`,
             },
             legend: {
               data: ["女", "男"],
@@ -2530,7 +2493,7 @@ export default {
               formatter: (p) => {
                 const row = rows.find((r) => r.label === p.name);
                 if (!row) return "";
-                return `<b>${p.name}</b><br/>` + fields.map((f, idx) => `${f}：<b>${row.pcts[idx]}%</b>`).join("<br/>");
+                return `${p.name}\n` + fields.map((f, idx) => `${f}：${row.pcts[idx]}%`).join("\n");
               },
             },
             legend: {
@@ -2579,7 +2542,7 @@ export default {
           textStyle: { color: INK },
           tooltip: {
             ...this.baseTooltip("item"),
-            formatter: (p) => `<b>${fields[p.value[1]]}</b><br/>${rows[p.value[0]].label}：<b>${p.value[2]}%</b>`,
+            formatter: (p) => `${fields[p.value[1]]}\n${rows[p.value[0]].label}：${p.value[2]}%`,
           },
           grid: { left: 74, right: 12, top: 26, bottom: 10 },
           xAxis: { type: "category", position: "top", data: units.map((u) => u.short), axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: INK, fontSize: 12.5, fontWeight: 700 } },
@@ -2627,8 +2590,8 @@ export default {
               const d = p.data;
               const [j, i] = d.value;
               return d.isDiag
-                ? `<b>${units[i].label}</b>：${d.raw.toLocaleString()} 条`
-                : `<b>${units[i].label} ∩ ${units[j].label}</b><br/>重叠 ${d.raw.toLocaleString()} 条（占 ${units[i].short} ${d.ratio.toFixed(1)}%）`;
+                ? `${units[i].label}：${d.raw.toLocaleString()} 条`
+                : `${units[i].label} ∩ ${units[j].label}\n重叠 ${d.raw.toLocaleString()} 条（占 ${units[i].short} ${d.ratio.toFixed(1)}%）`;
             },
           },
           grid: { left: 74, right: 12, top: 28, bottom: 10 },
@@ -2759,11 +2722,11 @@ export default {
               const idx = p[0].dataIndex;
               const v = list[idx];
               const owners = ownersByIdx[idx];
-              const ownerLine = owners && owners.length ? `<br/><span style="color:${T["accent-text"]}">所属对比组：${owners.join("、")}</span>` : "";
+              const ownerLine = owners && owners.length ? `\n所属对比组：${owners.join("、")}` : "";
               return (
-                `<b>批次 ${v.versionId}</b>（${v.completedAt.replace("T", " ").slice(5, 16)}）<br/>` +
-                `本批新增：<b>${v.inserted.toLocaleString()}</b> 条<br/>` +
-                `累计总量：<b>${v.total.toLocaleString()}</b> 条${ownerLine}`
+                `批次 ${v.versionId}（${v.completedAt.replace("T", " ").slice(5, 16)}）\n` +
+                `本批新增：${v.inserted.toLocaleString()} 条\n` +
+                `累计总量：${v.total.toLocaleString()} 条${ownerLine}`
               );
             },
           },
@@ -2909,7 +2872,6 @@ export default {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-  color-scheme: dark;
 }
 
 /* 中部胶囊组 */
@@ -3104,26 +3066,6 @@ export default {
   font-weight: 700;
   color: var(--text);
   white-space: nowrap;
-}
-.auto-pill {
-  font-size: 11px;
-  color: var(--warn);
-  background: var(--warn-soft);
-  border: 1px solid var(--warn);
-  padding: 1px 7px;
-  border-radius: 3px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sub-tag {
-  font-size: 10.5px;
-  color: var(--accent-text);
-  background: var(--inset);
-  border: 1px solid var(--line);
-  padding: 1px 6px;
-  border-radius: 3px;
-  cursor: help;
 }
 
 .view-switch {
@@ -3871,7 +3813,6 @@ export default {
   padding: 5px 8px;
   font: inherit;
   font-size: 12px;
-  color-scheme: dark;
 }
 
 /* 专属深色筛选网格与自定义下拉菜单 */
@@ -3892,7 +3833,6 @@ export default {
   padding: 5px 8px;
   font: inherit;
   font-size: 12px;
-  color-scheme: dark;
 }
 .df-ctl:focus {
   outline: none;

@@ -1,13 +1,11 @@
 """Syndrome classifier. Formula counts are separate from all model inputs."""
-import re
 import json
 from functools import lru_cache
-import unicodedata
-from pathlib import Path
+from medical_app.prediction.models.seven_models import DEFAULT, load_classifier, resolve
+from .text import ROOT, clean, read
 import torch
 from torch import nn
 
-ROOT = Path(__file__).resolve().parents[1] / "data" / "syndrome"
 LIMIT = 112
 
 
@@ -31,11 +29,6 @@ class GramNet(nn.Module):
         return self.head(self.emb(ids))
 
 
-def clean(text):
-    text = unicodedata.normalize("NFKC", text).lower()
-    return re.sub(r"[^\u3400-\u9fffa-z0-9]", "", text)
-
-
 def encode(text, vocab):
     ids = [vocab.get(ch, 1) for ch in clean(text)[:LIMIT]]
     return ids + [0]*(LIMIT-len(ids))
@@ -55,10 +48,6 @@ class TextCNN(nn.Module):
         mask = ids.ne(0).unsqueeze(1)
         mean = (x*mask).sum(2)/mask.sum(2).clamp_min(1)
         return self.head(torch.cat([mean, (x*mask).amax(2)], 1))
-
-
-def read(name):
-    return json.loads((ROOT/name).read_text(encoding="utf8"))
 
 
 class Ensemble:
@@ -123,7 +112,7 @@ EXPERIMENTS = ROOT.parent / "syndrome_experiments"
 def hierarchy():
     from safetensors.torch import load_model
     from transformers import BertConfig, BertTokenizerFast
-    from .hierarchy_net import SyndromeTransformer
+    from medical_app.prediction.models.hierarchy_net import SyndromeTransformer
     path = EXPERIMENTS/"hierarchy"
     report = json.loads((path/"production.json").read_text("utf8"))
     config = BertConfig.from_json_file(str(path/"encoder.json"))
@@ -136,28 +125,22 @@ def hierarchy():
     return net.eval().to(device),tok,labels,report["groups"],parents,read("formulas.json")
 
 
-TOP7 = ROOT.parent / "syndrome_top7"
-
 
 @lru_cache(maxsize=1)
-def seven_model():
-    from transformers import BertForSequenceClassification, BertTokenizerFast
-    net = BertForSequenceClassification.from_pretrained(TOP7,local_files_only=True,use_safetensors=True)
-    tok = BertTokenizerFast.from_pretrained(TOP7,local_files_only=True)
-    labels = [net.config.id2label[i] for i in range(net.config.num_labels)]
-    report = json.loads((TOP7/"evaluation.json").read_text("utf8"))
-    if len(labels)!=7 or labels!=report["labels"]:
-        raise ValueError("Inconsistent seven-class model")
+def seven_model(model_id=DEFAULT):
+    net, tok, labels, temperature = load_classifier(resolve(model_id))
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    return net.eval().to(device),tok,labels,report["temperature"],read("formulas.json")
+    return net.to(device),tok,labels,temperature,read("formulas.json")
 
 
 @torch.inference_mode()
-def predict_syndrome(text):
-    from .inquiry import facets
-    from .similar_cases import retrieve
-    net,tok,labels,temperature,formulas = seven_model()
-    inputs = tok([clean(text)],truncation=True,max_length=96,return_tensors="pt")
+def predict_syndrome(text, model_id=DEFAULT):
+    from medical_app.prediction.inquiry import facets
+    from medical_app.prediction.similar_cases import retrieve
+    net,tok,labels,temperature,formulas = seven_model(model_id)
+    # 训练与推理共用清洗规则。96 个位置中预留两个特殊标记。
+    normalized = clean(text)
+    inputs = tok([normalized],truncation=True,max_length=96,return_tensors="pt")
     logits = net(**inputs.to(next(net.parameters()).device)).logits
     scores = (logits[0]/temperature).softmax(0).cpu()
     candidates = []
@@ -166,7 +149,8 @@ def predict_syndrome(text):
         stats = formulas[label]
         candidates.append(dict(name=label, tags=facets(label),score=float(scores[i]),total=stats["total"],
                                cases=[],formulas=[]))
+    # 候选排序完成后才检索历史医案，避免方剂信息参与预测。
     ready = retrieve(text,{item["name"]:item for item in candidates})
     return dict(candidates=candidates,labels=labels,casesReady=ready,
-                modelVersion="bge-top7-v1",truncated=len(clean(text))>94,confidence=candidates[0]["score"],
+                modelVersion=model_id,truncated=len(normalized)>94,confidence=candidates[0]["score"],
                 resultData=candidates[0]["name"],advice="仅在七种证型内比较，历史方剂仅供教学。")

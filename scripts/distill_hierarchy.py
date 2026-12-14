@@ -4,8 +4,9 @@ import torch
 from torch.nn.functional import cross_entropy
 from train_hierarchy import OUT, labels, groups, read, index, device, save, save_model
 from train_hierarchy_adapter import extract, HierarchicalAdapter
-from medical_app.syndrome import clean,active,encode,encode_grams
-from medical_app.tcm_dataset import DATASET
+from medical_app.prediction.text import clean
+from medical_app.prediction.syndrome import active, encode, encode_grams
+from medical_app.collection.source import DATASET
 
 
 @torch.no_grad()

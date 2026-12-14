@@ -110,7 +110,7 @@ export const BLOCKS = {
     desc: "报告末尾的口径说明",
     defaults: () => ({
       title: "",
-      content: "本报告为基于医案资料的描述性统计分析，仅供教学与学术交流参考，不构成临床诊断或用药建议。",
+      content: "本报告基于医案资料开展描述性统计，仅供研究与学术交流参考，不构成临床诊断或用药建议。",
     }),
   },
 };
@@ -155,7 +155,7 @@ function builtin(id, name, type, scene, blocks) {
 }
 
 export const BUILTIN_TEMPLATES = [
-  builtin("builtin-overview", "中医医案人群特征与证型方药分布的描述性分析", "综合", "汇报所选医案的规模、人群构成、证型与方药概况，适合周报或课程汇报。", [
+  builtin("builtin-overview", "中医医案人群特征与证型方药分布的描述性分析", "综合", "医案规模、人群构成、证型与方药分布。", [
     [
       "text",
       {
