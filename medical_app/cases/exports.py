@@ -17,6 +17,7 @@ EXCEL_LIMIT = 50_000
 
 
 def _safe_cell(value):
+    # 在电子表格可能识别为公式的文本前加单引号，保留字段的文本含义。
     if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
         return "'" + value
     return value
@@ -175,6 +176,7 @@ class ExportFormat(NamedTuple):
     limit: int | None = None
 
 
+# 同一查询可以交给不同渲染器，格式表还决定响应类型和读取上限。
 FORMATS = {
     "csv": ExportFormat("text/csv", _csv),
     "json": ExportFormat("application/json; charset=utf-8", _json),
@@ -183,6 +185,7 @@ FORMATS = {
 }
 
 
+# 从同一份版本与筛选条件生成文件名和记录流，使导出范围可追溯。
 def export(payload):
     fmt = payload.get("format", "csv")
     if not isinstance(fmt, str) or fmt not in FORMATS:

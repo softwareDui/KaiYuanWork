@@ -19,6 +19,7 @@ def analyze():
     v = q.version(data.get("versionId"))
     key = q.dimension(data.get("dimension"))
     filters = data.get("filters", {})
+    # 入口类别和版本区间共同约束统计范围，排名和总数来自同一批医案。
     selected = q.scope(v, filters, data.get("afterVersionId"), data.get("item"))
     result = q.totals(selected)
     label = q.DIMENSIONS[key]
@@ -51,6 +52,7 @@ def explain():
     from medical_app.common.paths import ROOT
 
     key = os.getenv("DEEPSEEK_API_KEY") or dotenv_values(ROOT / ".env").get("DEEPSEEK_API_KEY")
+    # 在线解读依赖密钥，基础统计接口不依赖外部服务。
     if not key:
         raise BadRequest("未配置在线解读，本地统计仍可使用")
     stats = q.totals(selected)

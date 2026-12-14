@@ -9,6 +9,7 @@ bp = Blueprint("course", __name__, url_prefix="/tcm")
 
 @bp.route("/collection", methods=["GET", "POST", "PATCH"])
 def collection():
+    # 同一路径分别处理手动采集、配置更新和状态查询，只有手动请求提交采集任务。
     if request.method == "POST":
         return ok(collection_service.collect(body()))
     if request.method == "PATCH":

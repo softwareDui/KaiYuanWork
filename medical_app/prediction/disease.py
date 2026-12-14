@@ -20,6 +20,7 @@ def model():
     from sklearn.linear_model import LogisticRegression
     from threadpoolctl import threadpool_limits
 
+    # 疾病分类单独读取课程训练集，新采集的展示数据不会改变这里的词表。
     rows = load(TRAIN)
     vec = TfidfVectorizer(analyzer="char", ngram_range=(1, 2), min_df=3, sublinear_tf=True)
     matrix = vec.fit_transform(r["content"] for r in rows)
@@ -69,6 +70,7 @@ def encoders(names):
 def classify(texts, x, clf, settings=None):
     config = MODELS / "selected.json"
     if settings is None:
+        # 没有实验集成配置时返回字符逻辑回归的分数及其版本号。
         if not config.is_file():
             return clf.predict_proba(x), "char-lr-1"
         settings = json.loads(config.read_text(encoding="utf8"))
@@ -80,6 +82,7 @@ def classify(texts, x, clf, settings=None):
 
         with lock, torch.inference_mode():
             for name, (tokenizer, net) in zip(names, encoders(names)):
+                # 按基线分类器的类别顺序重排每个模型的输出列，才能逐列加权。
                 order = [net.config.label2id[label] for label in clf.classes_]
                 for start in range(0, len(texts), 16):
                     inputs = tokenizer(texts[start:start + 16], padding=True, truncation=True,
@@ -104,6 +107,7 @@ def predict_disease(text):
     scores = probabilities[0]
     similarity = (matrix @ x.T).toarray().ravel()
     ranked = similarity.argsort()[::-1]
+    # 最高分类分数和最高相似度需要同时达标，两项衡量的是不同条件。
     reliable = accepted_prediction(scores.max(), similarity.max())
     candidates = (
         [candidate(clf.classes_[i], scores[i], rows, ranked, similarity)
@@ -111,6 +115,7 @@ def predict_disease(text):
         if reliable
         else []
     )
+    # 近邻列表独立于类别拒识，分类把握不足时仍可返回相似训练样例。
     similar = [
         {
             "id": rows[i]["id"],

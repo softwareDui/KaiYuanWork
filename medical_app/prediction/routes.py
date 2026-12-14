@@ -18,6 +18,7 @@ def models():
 def import_model():
     if request.headers.get("X-Model-Import") != "1":
         raise BadRequest("请从预测页面导入模型")
+    # 仅为显式模型导入请求放宽上传体积限制，普通预测仍使用应用默认值。
     request.max_content_length = 1320 * seven_models.MIB
     request.max_form_parts = 4
     files = request.files.getlist("files")

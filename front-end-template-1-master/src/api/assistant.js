@@ -92,8 +92,10 @@ export async function refreshConversation(id = assistantState.currentId) {
 
 function connect() {
   if (socket) return;
+  // 首页等页面已用同一路径建立 /cases 连接；不加 forceNew 会复用那条连接，助手命名空间永远连不上。
   socket = io("/assistant", {
     path: "/case-events/socket.io",
+    forceNew: true,
     transports: ["websocket"],
     withCredentials: true,
   });

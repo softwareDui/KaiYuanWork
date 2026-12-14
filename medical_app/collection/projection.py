@@ -59,6 +59,7 @@ AGE_LIMITS = (18, 30, 45, 60, 75, 126)
 COVERAGE = ("chief", "weight", "height", "syndrome", "western")
 
 
+# 布尔值在 Python 中也可参与数值比较，这里只接受有限且在范围内的测量值。
 def number(value, minimum, maximum):
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         if math.isfinite(value) and minimum <= value <= maximum:
@@ -66,12 +67,14 @@ def number(value, minimum, maximum):
     return None
 
 
+# 年龄上界不含端点，恰好 18 岁的医案进入下一组。
 def age_group(age):
     if age is not None:
         return next((i for i, limit in enumerate(AGE_LIMITS) if age < limit), None)
     return None
 
 
+# 入库时统一处理空白和越界值，让大屏和明细使用相同的统计字段。
 def project(raw):
     chief = raw["chief_complaint"].strip()
     sex = raw["sex"].strip()
@@ -87,6 +90,7 @@ def project(raw):
         "syndrome": raw["syndrome"].strip(),
         "formula": raw["formula"].strip(),
         "medication": bool(herbs),
+        # 同一条医案内按首次出现顺序去重，重复提到同一症状只计一次。
         "symptoms": list(dict.fromkeys(SYMPTOM_PATTERN.findall(chief))),
         "herbs": list(dict.fromkeys(HERB_PATTERN.findall(herbs))),
     }
@@ -102,6 +106,7 @@ def selector(kind, parts):
         return lambda row: parts[0] in row["symptoms"]
     if kind == "ageSymptom":
         return lambda row: row["ageBand"] == int(parts[0]) and parts[1] in row["symptoms"]
+    # 药对要求同案包含两味药，任意一味单独出现都不计入。
     if kind == "herbs":
         return lambda row: all(term in row["herbs"] for term in parts)
     if kind == "syndromeFormula":
@@ -125,5 +130,6 @@ def covered(row, field):
 
 def prepare(row):
     row["ageBand"] = age_group(row["age"])
+    # 诊断编码依次表示仅证型、两项齐全、仅西医诊断和两项均缺。
     row["diagnosis"] = (1 if row["western"] else 0) if row["syndrome"] else (2 if row["western"] else 3)
     return row

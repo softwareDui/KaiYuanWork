@@ -60,6 +60,7 @@ def _merge(base, extra):
         extra = {}
     if not isinstance(extra, dict):
         raise BadRequest("分组条件应为对象")
+    # 每组都从基础条件副本开始，避免后一组继承前一组的临时筛选。
     merged = dict(base)
     merged.update(extra)
     return merged
@@ -84,6 +85,7 @@ def _coverage_rows(metrics):
 
 def _trend(version_id, where, args):
     with connect() as c, c.cursor() as q:
+        # 筛选条件放在左连接中，某批即使没有命中医案也会保留一个零值点。
         q.execute(
             f"""SELECT b.id AS v, b.completed_at AS at, COUNT(r.seq) AS n
                 FROM tcm_batches b LEFT JOIN tcm_records r ON r.batch_id=b.id AND {where}
@@ -103,6 +105,7 @@ def _trend(version_id, where, args):
 def _compute(block, v, filters, scope, metrics, after=None):
     kind = block["type"]
     n = metrics["total"]
+    # 纯文本和备注只提供展示内容，无须发起统计查询。
     if kind in ("text", "note"):
         return None
     if kind == "kpi":
@@ -113,6 +116,7 @@ def _compute(block, v, filters, scope, metrics, after=None):
         for key in fields:
             if key not in query.COVERAGE:
                 raise BadRequest("指标字段无效")
+            # 指标卡使用各字段的有效记录数，所有卡片共用当前筛选的医案总数作分母。
             x = metrics["coverage"][key]
             items.append({"key": key, "name": query.COVERAGE[key], "count": x, "share": _share(x, n)})
         return {"total": n, "items": items}
@@ -217,6 +221,7 @@ def _blocks(data):
     blocks = data.get("blocks")
     if not isinstance(blocks, list) or not 1 <= len(blocks) <= MAX_BLOCKS:
         raise BadRequest(f"报告模块应为 1 至 {MAX_BLOCKS} 个")
+    # 先验证每个模块的类型和编号，后续据编号关联自定义文字与图表。
     for block in blocks:
         if not isinstance(block, dict) or block.get("type") not in BLOCK_TYPES:
             raise BadRequest("不支持的报告模块")
@@ -254,11 +259,13 @@ def _resolve_period(period):
     with connect() as c, c.cursor() as q:
         q.execute("SELECT id, completed_at FROM tcm_batches ORDER BY id")
         batches = [(r["id"], r["completed_at"]) for r in q]
+    # 时间范围按批次完成时间划定，和患者的就诊日期无关。
     inside = [b for b, at in batches if start <= at <= end]
     if not inside:
         raise BadRequest("所选时段内没有收集到医案，请调整起止日期")
     before = [b for b, at in batches if at < start]
     length = end - start
+    # 上一期结束于本期开始前一秒，避免两期同时包含边界上的批次。
     prev_start = start - length - timedelta(seconds=1)
     prev_inside = [b for b, at in batches if prev_start <= at < start]
     prev_before = [b for b, at in batches if at < prev_start]
@@ -309,6 +316,7 @@ def compose(data):
 
     blocks = _blocks(data)  # 先做格式校验，再访问数据库
     filters = data.get("filters", {})
+    # 预览和导出各自调用本函数。若按日期取数，期间新增的批次可能改变范围。
     period = _resolve_period(data.get("period"))
     if period:
         v, after = period["versionId"], period["afterVersionId"]
@@ -331,6 +339,7 @@ def compose(data):
                 "analysis": narrative.analyze(block["type"], result, v),
             }
         )
+    # 各维度的首位项独立计算，不能把它们拼成一条真实医案。
     top = {}
     for key in ("syndrome", "formula", "herb", "symptom"):
         rows = query.ranked(scope, key, 1)
@@ -347,11 +356,13 @@ def compose(data):
         "blocks": results,
         "note": "占比以所选医案总数为分母；多值项可能重叠，合计可超过 100%。同案共现不代表疗效或用药建议。",
     }
+    # 一般特征表与正文共用同一次解析出的版本边界，避免混入其他批次。
     report["baseline"] = stats.baseline(v, filters, after)
     report["filters"] = filters
     report["period"] = period
     report["current"] = _period_metrics(scope)
     report["previous"] = None
+    # 按时段比较时沿用相同筛选条件，只移动批次范围。
     if period and period.get("prev"):
         pv, pafter = period["prev"]
         report["previous"] = _period_metrics(query.scope(pv, filters, pafter))
@@ -534,6 +545,7 @@ def _texts(data):
     for value in list(texts.values()) + list(titles.values()):
         if not isinstance(value, str) or len(value) > 20000:
             raise BadRequest("文字内容过长或格式无效")
+    # 图片按模块编号关联，跳过没有附图的文本块。
     images = {k: _decode(v) for k, v in charts.items() if v}
     return texts, images, titles
 
@@ -836,6 +848,7 @@ def register(bp):
         # 指定统计时段时由 compose 依时段解析数据批次，否则必须给出 versionId
         if not data.get("period"):
             query.integer(data.get("versionId"))
+        # 导出时重新计算统计表，浏览器提交的编辑文本和图片单独传给文档生成器。
         report = compose(data)
         stream = write_docx(data, report)
         return send_file(

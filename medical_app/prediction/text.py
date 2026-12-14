@@ -9,6 +9,7 @@ ROOT = DATA / "syndrome"
 
 
 def clean(text):
+    # 统一全角字符和字母大小写，让训练文本和用户输入使用相同表示。
     text = unicodedata.normalize("NFKC", text).lower()
     return re.sub(r"[^\u3400-\u9fffa-z0-9]", "", text)
 

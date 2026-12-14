@@ -16,6 +16,7 @@ _register_template_routes(bp)
 
 
 def build(data):
+    # 先固定当前版本再查询各节，渲染过程中到达的新批次不会改变分母。
     v = query.version(data.get("versionId"))
     filters = data.get("filters", {})
     scope = query.scope(v, filters)
@@ -35,6 +36,7 @@ def build(data):
     for key in keys:
         query.dimension(key)
         sections.append({"title": query.DIMENSIONS[key] + "前十项", "rows": query.ranked(scope, key)})
+    # 多值项以全部入选医案作分母，一条医案可同时命中不同类别。
     for section in sections:
         for item in section["rows"]:
             item["share"] = f"{item['count'] / n:.2%}" if n else "—"
@@ -55,6 +57,7 @@ def preview():
 @bp.post("/reports/export")
 def export():
     data = body()
+    # 导出基础报告时必须明确指定版本，使文件能对应到一次已知查询。
     query.integer(data.get("versionId"))
     report = build(data)
     doc = Document()

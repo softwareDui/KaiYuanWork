@@ -24,6 +24,7 @@ BMI_BANDS = [("偏瘦（<18.5）", 0, 18.5), ("正常（18.5～23.9）", 18.5, 2
 
 def wilson(k, n, z=1.959964):
     """Wilson 得分法 95% 置信区间，返回 (下限, 上限)，比例形式。"""
+    # 没有样本时区间上下界均不可估计，不能将它们写成零。
     if not n:
         return (None, None)
     p = k / n
@@ -43,10 +44,12 @@ def two_by_two(a, na, b, nb):
     """比较两组中某类别的构成：a/na 对 b/nb。返回 dict(method, stat, p)。"""
     table = np.array([[a, na - a], [b, nb - b]], dtype=float)
     n = table.sum()
+    # 空行或空列使两组的构成无法比较，此时保留空检验结果。
     if n == 0 or (table.sum(axis=0) == 0).any() or (table.sum(axis=1) == 0).any():
         return {"method": "—", "stat": None, "p": None}
     expected = np.outer(table.sum(axis=1), table.sum(axis=0)) / n
     tmin = expected.min()
+    # 样本量或最小期望频数过小时采用精确检验，其余情况再判断是否校正。
     if n < 40 or tmin < 1:
         _, p = sps.fisher_exact(table)
         return {"method": "Fisher", "stat": None, "p": float(p)}
@@ -58,10 +61,12 @@ def two_by_two(a, na, b, nb):
 def r_by_c(table):
     """R×C 列联表 Pearson χ²。table 为二维列表（行=类别，列=组）。"""
     arr = np.array(table, dtype=float)
+    # 删除两组都未出现的类别，避免空行导致期望频数为零。
     arr = arr[arr.sum(axis=1) > 0]
     if arr.shape[0] < 2 or (arr.sum(axis=0) == 0).any():
         return {"method": "—", "stat": None, "p": None, "df": None, "sparse": False}
     chi2, p, dof, expected = sps.chi2_contingency(arr, correction=False)
+    # 记录低期望频数的单元格比例，供报告提示稀疏列联表的局限。
     sparse = (expected < 5).sum() > expected.size / 5
     return {"method": "χ²", "stat": float(chi2), "p": float(p), "df": int(dof), "sparse": bool(sparse)}
 
@@ -86,6 +91,7 @@ def describe_numbers(values):
 def compare_numbers(a, b):
     if len(a) < 2 or len(b) < 2:
         return None
+    # 两组均值比较允许方差不同，同时保留基于秩的双侧检验结果。
     t, pt = sps.ttest_ind(a, b, equal_var=False)
     u, pu = sps.mannwhitneyu(a, b, alternative="two-sided")
     return {"t": float(t), "pt": float(pt), "u": float(u), "pu": float(pu)}
@@ -135,6 +141,7 @@ def baseline(v, filters, after=None):
     scope = query.scope(v, filters, after)
     rows = _rows(scope)
     groups = {"合计": rows, "女": [r for r in rows if r[0] == "女"], "男": [r for r in rows if r[0] == "男"]}
+    # 只有男女两组都有样本才拆列，未知性别的医案仍计入合计。
     stratified = len(groups["女"]) > 0 and len(groups["男"]) > 0
     cols = ["合计", "女", "男"] if stratified else ["合计"]
     n = {k: len(groups[k]) for k in cols}
@@ -146,6 +153,7 @@ def baseline(v, filters, after=None):
         out = []
         for _, a, h, w in g:
             a, h, w = _num(a), _num(h), _num(w)
+            # 成人分析要求已知年龄且年满十八岁，身高和体重缺一时跳过该条。
             if h and w and (not adults or (a is not None and a >= 18)):
                 b = w / (h / 100) ** 2
                 if 10 <= b <= 60:

@@ -28,12 +28,14 @@ def catalog():
         if all((path / f).is_file() for f in LIMITS):
             config = json.loads((path / "config.json").read_text("utf8"))
             items.append(dict(id=key, name=name, layers=config["num_hidden_layers"]))
+    # 只展示已完成安装并写入元数据的自定义模型。
     for info in sorted(IMPORTED.glob("user-*/info.json")):
         items.append(json.loads(info.read_text("utf8")))
     return items
 
 
 def resolve(key):
+    # 请求只能引用预置编号或已登记的模型目录，不能直接传入文件路径。
     if isinstance(key, str):
         if key in BUILTINS:
             return BUILTINS[key][1]
@@ -47,12 +49,14 @@ def load_classifier(path):
     from safetensors.torch import load_model
     from transformers import BertConfig, BertForSequenceClassification, BertTokenizerFast
 
+    # 默认模型的评估文件规定类别顺序，导入权重必须与这套映射一致。
     report = json.loads((TOP7 / "evaluation.json").read_text("utf8"))
     labels = report["labels"]
     cfg = json.loads((path / "config.json").read_text("utf8"))
     if (len(labels) != 7 or cfg.get("id2label") != {str(i): s for i, s in enumerate(labels)}
             or cfg.get("label2id") != {s: i for i, s in enumerate(labels)}):
         raise BadRequest("证型标签或顺序与系统七证不匹配")
+    # 词表顺序决定每个字符对应的向量编号，相同的词表大小不足以保证兼容。
     if (path / "vocab.txt").read_text("utf8") != (TOP7 / "vocab.txt").read_text("utf8"):
         raise BadRequest("模型词表不匹配")
     # Only pass bounded, known architecture parameters to Transformers.
@@ -68,8 +72,10 @@ def load_classifier(path):
     config = BertConfig(**fixed, **dict(zip(dims, sizes)), id2label=dict(enumerate(labels)),
                         label2id=cfg["label2id"])
     net = BertForSequenceClassification(config)
+    # 严格核对权重名称和形状，避免缺失层以随机参数参与预测。
     load_model(net, str(path / "model.safetensors"), strict=True)
     tok = BertTokenizerFast.from_pretrained(TOP7, local_files_only=True)
+    # 温度只适用于原评估模型，导入的模型保留自己的原始分数尺度。
     return net.eval(), tok, labels, report["temperature"] if path == TOP7 else 1.0
 
 
@@ -93,6 +99,7 @@ def unpack(files, path, digest):
                 file = PurePosixPath(item.filename)
                 if file.name not in LIMITS or item.is_dir():
                     continue
+                # 拒绝同名条目，避免将不同目录中的配置和权重拼成一套模型。
                 if file.name in entries or ".." in file.parts or file.is_absolute():
                     raise BadRequest("压缩包内应只包含一套模型")
                 entries[file.name] = item
@@ -120,12 +127,14 @@ def install(files, name):
     if not re.fullmatch(r"[\w.（）() -]{1,40}", name):
         raise BadRequest("模型名限 1–40 个中文、字母、数字、空格、点、括号或连字符")
     IMPORTED.mkdir(parents=True, exist_ok=True)
+    # 在临时目录中完成校验，失败时不向模型列表发布半成品。
     with TemporaryDirectory(dir=IMPORTED) as tmp:
         path = Path(tmp) / "model"
         path.mkdir()
         digest = hashlib.sha256()
         try:
             unpack(files, path, digest)
+            # 用权重摘要识别重复导入，同一权重换名后仍沿用原编号。
             key = "user-" + digest.hexdigest()[:16]
             for item in catalog():
                 if item["id"] == key:
@@ -133,6 +142,7 @@ def install(files, name):
                 if name.casefold() == item["name"].casefold():
                     raise BadRequest("模型名称已存在")
             net, tok, _, _ = load_classifier(path)
+            # 试运行检查输出形状与数值有效性，不能用这一条样例评价准确率。
             with torch.inference_mode():
                 logits = net(**tok(["腹痛咳嗽"], return_tensors="pt")).logits
                 if logits.shape != (1, 7) or not torch.isfinite(logits).all():

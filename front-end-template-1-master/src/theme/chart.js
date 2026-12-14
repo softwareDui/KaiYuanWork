@@ -4,6 +4,7 @@ const NAMES = [
   "q", "qa", "qc", "n2", "popover", "glowk", "ok", "warn", "bad", "info",
   "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "sans", "mono", "sk-ink", "sk-formula", "sk-herb", "inset",
   "h1", "h2", "h3", "h4", "h-ink", "h4-ink", "line2",
+  "e1", "e2", "e3", "e4", "e5", "e6", "sym", "sym-lo",
 ];
 
 export function readTokens(element) {

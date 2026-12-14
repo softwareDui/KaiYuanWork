@@ -56,6 +56,7 @@ def fit_features(folder):
 def cue_predictions(texts, labels, folder):
     chars, structured, clf, local = fit_features(folder)
     x = features(texts, chars, structured)
+    # 专项分类器的输出要映射回全局列索引，标签顺序必须与主模型一致。
     if not np.array_equal(labels, clf.classes_):
         raise ValueError("Label order mismatch")
     indices = {label: i for i, label in enumerate(labels)}
@@ -69,5 +70,6 @@ def rerank(scores, specialists, strength):
     adjusted = scores.copy()
     for columns, conditional in specialists:
         group = scores[:, columns]
+        # 仅在组内重新分配原有的概率总量，避免整个类别组凭空增加权重。
         adjusted[:, columns] = (1-strength)*group + strength*group.sum(axis=1, keepdims=True)*conditional
     return adjusted

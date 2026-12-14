@@ -197,6 +197,7 @@ def _change_text(r, version):
         f"前期医案 {num(r['before'])} 份，其后新增医案 {num(r['added'])} 份，合计 {num(r['after'])} 份。"
         f"以新增医案与前期医案作为两独立样本比较{label}构成："
     )
+    # 缺少可用检验结果的类别不参加显著性筛选。
     sig = [x for x in rows if x["test"]["p"] is not None and x["test"]["p"] < 0.05]
     if sig:
         parts = [
@@ -224,6 +225,7 @@ def _trend_text(r):
 
 
 def _quality(items):
+    # 缺失分母时保留未知状态，避免将无法计算的完整率归为低覆盖。
     good = [i["name"] for i in items if i["share"] is not None and i["share"] >= 0.9]
     mid = [i["name"] for i in items if i["share"] is not None and 0.3 <= i["share"] < 0.9]
     low = [i["name"] for i in items if i["share"] is not None and i["share"] < 0.3]
@@ -245,6 +247,7 @@ def _quality_text(items):
 def analyze(kind, result, version):
     if not result:
         return None
+    # 指标卡和覆盖表使用不同字段名，先统一为同一种统计条目再生成文字。
     if kind in ("kpi", "coverage"):
         items = result["items"] if kind == "kpi" else result["rows"]
         _, _, low = _quality(items)
@@ -417,6 +420,7 @@ def summary_section(report):
     cum = report.get("previousIsCumulative")
     n = cur["total"]
     this_label = f"本期（{period_text(report)}）" if period else "本期"
+    # 累计版本和相邻时间段有不同的参照范围，摘要必须区分这两种表述。
     prev_short = "上一批次累计" if cum else "上期"
     prev_label = f"上期（{range_cn(period['prevStart'], period['prevEnd'])}）" if period and prev else prev_short
 
@@ -519,12 +523,14 @@ def paper(report, blocks):
     whole = scope == "全部医案"
     subject = "本组" if whole else f"“{scope}”"
     dims = [DIM_WORDS[b["dimension"]] for b in blocks if b["type"] == "ranking" and b.get("dimension") in DIM_WORDS]
+    # 同一维度可以用于多个模块，摘要只保留它首次出现的位置。
     dims = list(dict.fromkeys(dims))
     has_cmp = "compare" in kinds
     has_chg = "change" in kinds
     meta = report["baseline"]["meta"]
     age = meta["age"]["合计"]
     findings = [b["analysis"]["headline"] for b in report["blocks"] if b.get("analysis") and b["analysis"].get("headline")]
+    # 按模板顺序去掉重复结论，摘要最多引用六条不同的发现。
     findings = list(dict.fromkeys(findings))[:6]
 
     # ---- 摘要

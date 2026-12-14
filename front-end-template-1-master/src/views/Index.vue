@@ -41,11 +41,11 @@
 
           <section v-else-if="key === 'syndromes'" :key="key" class="ui-card syndrome-panel">
             <header class="ui-ch"><h2>证型频次</h2><span class="r ui-sub">医案数（条）</span></header>
-            <BoardRanks type="syndrome" :items="data.syndromes" :active="activeValue('syndrome')" @choose="choose" />
+            <BoardRanks type="syndrome" :items="data.syndromes" :active="activeValue('syndrome')" :color-of="synVar" @choose="choose" />
           </section>
 
           <div v-else-if="key === 'kpis'" :key="key" class="kpis">
-            <section v-if="ageKpi" class="ui-card kpi-card">
+            <section v-if="ageKpi" class="ui-card kpi-card" style="--kc: var(--kpi-age)">
               <header class="ui-ch"><h3>年龄分布 · 高峰段</h3></header>
               <div class="ui-big">{{ ageKpi.rate }}<small>%</small></div>
               <div class="kpi-line">{{ ages[ageKpi.i] }} 岁</div>
@@ -54,7 +54,7 @@
               </footer>
             </section>
 
-            <section v-if="gapKpi" class="ui-card kpi-card">
+            <section v-if="gapKpi" class="ui-card kpi-card" style="--kc: var(--accent)">
               <header class="ui-ch"><h3>{{ gapKpi.title }}</h3></header>
               <template v-if="gapKpi.mode === 'gap'">
                 <div class="ui-big accent-big">+{{ gapKpi.gap }}<small>个百分点</small></div>
@@ -72,7 +72,7 @@
               </template>
             </section>
 
-            <section v-if="topPair" class="ui-card kpi-card">
+            <section v-if="topPair" class="ui-card kpi-card" style="--kc: var(--kpi-herb)">
               <header class="ui-ch"><h3>药对共现 · 最高</h3></header>
               <div class="ui-big">{{ topPair.rate }}<small>%</small></div>
               <div class="kpi-line">{{ topPair.label }}</div>
@@ -435,10 +435,19 @@ export default {
 
 /* 指标卡 */
 .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.kpi-card { display: flex; flex-direction: column; gap: 4px; }
+.kpi-card { position: relative; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.kpi-card::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 3px;
+  background: linear-gradient(90deg, var(--kc), color-mix(in oklab, var(--kc) 20%, transparent));
+}
+.kpi-card::after {
+  content: ""; position: absolute; right: -28px; top: -28px; width: 96px; height: 96px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in oklab, var(--kc) 14%, transparent), transparent 70%); pointer-events: none;
+}
+.kpi-card .ui-big { color: var(--kc); }
 .board .kpi-card .ui-ch { margin-bottom: 1px; }
 .kpi-line { font-size: 13px; color: var(--text); }
-.accent-big { color: var(--accent-text); }
+.kpi-card .accent-big { color: var(--accent-text); }
 .kpi-card .ui-foot { margin-top: auto; }
 
 /* 桑基图 */
@@ -482,7 +491,8 @@ export default {
 }
 .cov:hover:not(:disabled) { background: var(--row-h); }
 .cov[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
-.status-legend { padding-top: 8px; font-size: 11px; gap: 4px 9px; }
+.status-legend { padding-top: 8px; font-size: 11px; gap: 4px 8px; white-space: nowrap; }
+.status-legend > span { gap: 4px; }
 
 /* 全屏展示 */
 .tcm-home.is-screen { height: 100vh; padding: 12px 22px; overflow: auto; color: var(--text); background: var(--bgl); background-attachment: fixed; }

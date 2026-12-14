@@ -30,10 +30,12 @@ def aggregate(context):
 
 
 def snapshot(context):
+    # 从筛选条件重新计算统计值，助手无需依赖图表像素或页面显示时的舍入值。
     data = aggregate(context)
     chart, total = context["chartId"], data["count"]
     rows, columns = [], []
     note = "分母为当前范围全部医案；缺失值不填补。"
+    # 空集合的比例保留为空，区分无可用样本和有样本但未命中。
     rate = lambda value, denominator: round(100 * value / denominator, 2) if denominator else None
     if chart == "age":
         columns = ["年龄段", "女性条数", "男性条数", "其他条数", "医案合计"]
@@ -48,6 +50,7 @@ def snapshot(context):
         rows = [[label, n, rate(n,total)] for label,n in zip(["仅证型","证型与西医诊断","仅西医诊断","两项均缺"],data["diagnosis"])]
         note = "环形仅展示前三类，中心值为记有证型或西医诊断的医案合计；两项均缺另列，不能视为没有疾病。"
     elif chart == "flow":
+        # 分开传递支持医案数和药味关联次数，避免把桑基图线宽解读为病例数。
         columns = ["来源层", "来源", "目标", "支持医案条数", "药味关联次数"]
         rows = [["证型" if stage==0 else "方剂", source, target, data["flow"]["support"][i], count] for i,(stage,source,target,count) in enumerate(data["flow"]["links"])]
         note = f"图中涵盖 {data['flow']['cases']} 条医案；线宽按选定药味关联次数计算，支持医案数按对应组合另计。前若干项筛选后的子图不代表全部关系，共现不代表疗效。"

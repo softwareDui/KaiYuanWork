@@ -79,6 +79,7 @@ def index():
     import numpy as np
     from scipy.sparse import load_npz
     from sklearn.feature_extraction.text import TfidfVectorizer
+    # 恢复建索引时的词表和逆文档频率，保证查询与历史矩阵的列一一对应。
     vocab = json.loads((PATH/"vocab.json").read_text("utf8"))
     vec = TfidfVectorizer(analyzer="char",ngram_range=(1,2),vocabulary=vocab,dtype=np.float32)
     vec.idf_ = np.load(PATH/"idf.npy")
@@ -86,28 +87,34 @@ def index():
 
 
 def retrieve(text, targets):
+    # 缺少检索索引时单独报告不可用，七证分类结果仍可返回。
     if not (PATH/"vocab.json").exists():
         return False
     vec,matrix,rows = index()
     text = clean(text)
+    # 向量已做归一化，稀疏矩阵点积可直接比较文本相似程度。
     scores = (matrix @ vec.transform([text]).T).toarray().ravel()
     query = digest(text)
     terms = {word for word in snippets(text) if not word.endswith("正常")}
     counts = {label:Counter() for label in targets}
     seen = set()
     for i in scores.argsort()[::-1]:
+        # 结果已按分数降序排列，第一条低于阈值时后续记录也不会入选。
         if scores[i]<.12:
             break
         label,words,key,*extra = rows[i]
+        # 排除与输入完全相同的文本，同一候选下只保留有共同症状的不同描述。
         if label not in targets or key==query or (label,key) in seen or not terms.intersection(words):
             continue
         seen.add((label,key))
         item = targets[label]
         if extra and extra[0]:
             counts[label][extra[0]] += 1
+        # 展示列表最多三条，方剂计数继续累积所有符合条件的记录。
         if len(item["cases"])<3:
             item["cases"].append(dict(label=label,terms=words[:12],similarity=round(float(scores[i]),3)))
     for label,item in targets.items():
+        # 方剂至少出现三次才展示，计数只描述检索到的历史记录。
         item["formulas"] = [dict(name=name,count=n) for name,n in counts[label].most_common(3) if n>=3]
     return True
 

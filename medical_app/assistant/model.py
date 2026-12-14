@@ -23,6 +23,7 @@ class DeepSeekModel:
         call["id"] += fragment.id or ""
         if fragment.function:
             call["function"]["name"] += fragment.function.name or ""
+            # 参数可能跨多个分片，必须拼接完整后才能按 JSON 解析。
             call["function"]["arguments"] += fragment.function.arguments or ""
 
     def stream_complete(self, messages, tools, on_text, active):
@@ -51,6 +52,7 @@ class DeepSeekModel:
         try:
             with stream:
                 for chunk in stream:
+                    # 在收到分片时再次检查取消状态，避免把已停止的回答继续发给页面。
                     if not active():
                         raise AnalysisError("REQUEST_CANCELLED", "已停止生成", 409)
                     if not chunk.choices:

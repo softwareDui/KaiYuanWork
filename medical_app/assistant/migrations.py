@@ -35,10 +35,12 @@ def migrate():
     with connect() as connection, connection.cursor() as cursor:
         cursor.execute("SHOW TABLES")
         tables = {next(iter(row.values())) for row in cursor}
+    # 首次迁移只允许已有课程表，基线设为零才能执行助手的第一版迁移。
     if "flyway_schema_history" not in tables:
         if tables != COURSE_TABLES:
             raise RuntimeError("课程库结构不符，未建立基线")
         run("-baselineVersion=0", "baseline")
+    # 先核验已执行的迁移，再应用待处理版本，最后检查最终状态。
     run("-ignoreMigrationPatterns=*:pending", "validate")
     run("migrate")
     run("validate")

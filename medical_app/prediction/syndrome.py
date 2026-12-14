@@ -20,6 +20,7 @@ def encode_grams(text, vocab):
 
 
 class GramNet(nn.Module):
+    # 实验分支将字符片段的向量求和，零号填充项不参与累加。
     def __init__(self, size, classes):
         super().__init__()
         self.emb = nn.EmbeddingBag(size, 192, mode="sum", padding_idx=0)
@@ -35,6 +36,7 @@ def encode(text, vocab):
 
 
 class TextCNN(nn.Module):
+    # 卷积分支从连续字符提取局部特征，均值和最大值拼接后用于分类。
     def __init__(self, vocab_size, classes):
         super().__init__()
         self.emb = nn.Embedding(vocab_size, 96, padding_idx=0)
@@ -46,11 +48,13 @@ class TextCNN(nn.Module):
     def forward(self, ids):
         x = self.conv(self.emb(ids).transpose(1, 2))
         mask = ids.ne(0).unsqueeze(1)
+        # 掩码排除补齐的位置，空序列的分母至少为一，避免除零。
         mean = (x*mask).sum(2)/mask.sum(2).clamp_min(1)
         return self.head(torch.cat([mean, (x*mask).amax(2)], 1))
 
 
 class Ensemble:
+    # 实验集成器按配置加载各分支，七证页面使用独立的分类器入口。
     def __init__(self, names, device, build=False):
         from safetensors.torch import load_model, load_file
         meta = read("meta.json")
@@ -88,11 +92,13 @@ class Ensemble:
             ids = torch.tensor([encoder(t,vocab) for t in texts],device=self.device)
             result[key] = net(ids).softmax(1)
         if self.bert is not None:
+            # 分类器和近邻检索共享同一份文本向量，避免重复运行编码器。
             pooled = self.vector(texts)
             result["bert"] = self.bert.classifier(pooled).softmax(1)
             if self.bank is not None:
                 v = nn.functional.normalize(pooled).to(self.bank["vectors"].dtype)
                 sims, ids = (v @ self.bank["vectors"].T).topk(32)
+                # 相似度转换为近邻权重，同一类别的多条邻居会合并得票。
                 votes = (sims.float()/.025).softmax(1)
                 result["knn"] = torch.zeros_like(result["bert"]).scatter_add_(
                     1, self.bank["labels"][ids], votes)
@@ -126,6 +132,7 @@ def hierarchy():
 
 
 
+# 仅缓存最近使用的一套七证模型，切换编号时重新加载权重。
 @lru_cache(maxsize=1)
 def seven_model(model_id=DEFAULT):
     net, tok, labels, temperature = load_classifier(resolve(model_id))
@@ -133,6 +140,7 @@ def seven_model(model_id=DEFAULT):
     return net.to(device),tok,labels,temperature,read("formulas.json")
 
 
+# 对七个标签排序，随后为前三个候选分别补充相似医案。
 @torch.inference_mode()
 def predict_syndrome(text, model_id=DEFAULT):
     from medical_app.prediction.inquiry import facets
@@ -142,8 +150,10 @@ def predict_syndrome(text, model_id=DEFAULT):
     normalized = clean(text)
     inputs = tok([normalized],truncation=True,max_length=96,return_tensors="pt")
     logits = net(**inputs.to(next(net.parameters()).device)).logits
+    # 温度参数为正，缩放会改变分数的集中程度，但不会改变证型排名。
     scores = (logits[0]/temperature).softmax(0).cpu()
     candidates = []
+    # 取最高的三个分数，按训练时的标签顺序将下标还原为证型名。
     for i in scores.topk(3).indices.tolist():
         label = labels[i]
         stats = formulas[label]

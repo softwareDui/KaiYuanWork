@@ -38,6 +38,14 @@ npm.cmd ci
 cd ..
 ```
 
+**已有组员提供的完整数据包时**，把压缩包内的 `data` 放在与 `app.py` 同级的位置，确认没有多套一层 `data/data`。安装预测依赖后，可用下面的命令代替上面的 `scripts/setup_data.py`。它只读取本地文件，不下载、不重建索引，也不修改数据库。
+
+```powershell
+.\.venv\Scripts\python.exe scripts/setup_data.py --check-full
+```
+
+自检校验五份课程数据，检查相似医案索引，并依次试运行三套七证模型和旧版疾病分类。更换数据包后重启后端以清空模型和索引缓存。打开 [中医证型预测](http://127.0.0.1:8080/pred)，默认使用 BGE-small，点击“切换预测模型”可选择 ZY-BERT 或 MacBERT。旧版疾病分类单独读取 `data/prediction_models/selected.json`。请勿将医案明细、额外权重或本机配置提交到仓库。
+
 **已存在有效的 `.env.tcm` 可跳过建库。** 本机首次运行以下命令，输入本地 MySQL 管理账号密码。默认用户为 root，端口为 3306。也可在环境变量或本机 `.env` 中设置 `DB_USER`、`DB_PASSWORD` 和 `DB_PORT`。
 
 ```powershell

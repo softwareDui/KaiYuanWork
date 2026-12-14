@@ -15,6 +15,7 @@ def options(data):
     text = data.get("q", "")
     if not isinstance(text, str):
         raise BadRequest("检索词无效")
+    # 候选值来自当前版本，按实际出现频次排序，避免列出未来批次的类别。
     values = query.counts(query.scope(v, {}), key)
     ordered = sorted(values, key=lambda k: (-values[k], k))
     return [query.category(key, k) for k in ordered if text in k][:50]
@@ -22,6 +23,7 @@ def options(data):
 
 def _group(item, default_version):
     filters = item.get("filters") or {}
+    # 离散批次可以不连续，不能用首尾版本间的所有记录替代。
     if item.get("batchIds") is not None:
         return query.scope(default_version, filters, batch_ids=item["batchIds"]), None
     raw = item.get("versionId")
@@ -32,6 +34,7 @@ def _group(item, default_version):
 
 
 def groups(data):
+    # 先确定默认版本，未单独指定批次的组使用相同的截止点。
     v = query.version(data.get("versionId"))
     payload = data.get("groups")
     if payload is not None:
@@ -51,6 +54,7 @@ def groups(data):
         )
         return dict(result, versionId=v)
 
+    # 旧客户端只传 A、B 两组，保留原来的响应字段和排序方式。
     def legacy_group(prefix):
         return _group({
             "filters": data.get(prefix),
@@ -68,6 +72,7 @@ def changes(data):
     end = query.version(data.get("versionId"))
     start = query.version(query.integer(data.get("afterVersionId")))
     filters = data.get("filters", {})
+    # 新增数量只看起点之后的数据，两期累计对比则分别查询各自截止版本。
     added = query.scope(end, filters, start)
     key = query.dimension(data.get("dimension"))
     diff = query.compare(query.scope(start, filters), query.scope(end, filters), key)

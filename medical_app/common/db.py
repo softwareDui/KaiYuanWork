@@ -13,6 +13,7 @@ COURSE_TABLES = {"tcm_state", "tcm_batches", "tcm_records", "tcm_settings"}
 ASSISTANT_TABLES = {"assistant_conversations", "assistant_turns", "flyway_schema_history"}
 
 
+# 在建表和查询前限定课程库名称，降低误用其他业务库的风险。
 def database():
     name = os.getenv("TCM_DB_NAME", "medical_tcm_course")
     if not re.fullmatch(r"medical_tcm_[a-z0-9_]{1,45}", name):
@@ -20,6 +21,7 @@ def database():
     return name
 
 
+# 初始化连接允许先建库，普通查询则在连接时选定课程库。
 def connect(*, setup=False):
     return pymysql.connect(
         host=os.getenv("DB_HOST", "127.0.0.1"),
@@ -33,6 +35,7 @@ def connect(*, setup=False):
     )
 
 
+# 只在课程表与助手表的范围内补齐结构，发现无关表便停止初始化。
 def install():
     name = database()
     with connect(setup=True) as c, c.cursor() as q:

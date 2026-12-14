@@ -35,7 +35,9 @@ def normalize_context(value):
     allowed = {"versionId", "afterVersionId", "filters", "item", "dimension", "groupA", "groupB", "chartId"}
     if set(value) - allowed:
         raise BadRequest("分析范围含不支持的字段")
+    # 先复制再规范化，校验失败时不改动上一次成功查询的上下文。
     result = deepcopy(value)
+    # 在入口确定版本号，后续追问沿用该版本，除非显式要求更新。
     result["versionId"] = q.version(value.get("versionId"))
     result["dimension"] = q.dimension(value.get("dimension", "syndrome"))
     result["filters"] = deepcopy(value.get("filters", {}))
@@ -58,6 +60,7 @@ def versions():
 
 
 def execute(name, arguments, context):
+    # 工具清单同时限定可执行的名称和参数，防止模型自行构造任意查询。
     definitions = {t["function"]["name"]: t["function"]["parameters"]["properties"] for t in TOOLS}
     if name not in definitions or not isinstance(arguments, dict) or set(arguments) - set(definitions[name]):
         raise BadRequest("工具名称或参数无效")
@@ -70,6 +73,7 @@ def execute(name, arguments, context):
             raise BadRequest("选项搜索词过长")
         data = q.counts(q.scope(q.version(context.get("versionId")), {}), key)
         return {"options": [q.category(key, k) for k in sorted(data, key=lambda k: (-data[k], k)) if text in k][:50]}, context
+    # 新条件叠加在旧范围的副本上，只有显式重置才清空原筛选。
     next_context = deepcopy(context)
     if arguments.get("resetFilters") is True:
         next_context = {k: v for k, v in next_context.items() if k in ("versionId", "dimension", "chartId")}
@@ -85,6 +89,7 @@ def execute(name, arguments, context):
         if key in arguments:
             next_context[key] = arguments[key]
     next_context = normalize_context(next_context)
+    # 框选问题按原图的统计口径取数，不能用通用排行榜替代。
     if name == "query_chart":
         if "chartId" not in next_context:
             raise BadRequest("请先选择图表")
@@ -107,4 +112,5 @@ def execute(name, arguments, context):
     label = describe(filters)
     if result.get("mode") == "compare":
         label = "A组：" + describe({**filters, **a}) + " · B组：" + describe({**filters, **b})
+    # 临时核对可使用新范围取数，同时让下一次追问继续沿用原范围。
     return {"context": next_context, "result": result, "scope": label}, (context if arguments.get("updateContext") is False else next_context)

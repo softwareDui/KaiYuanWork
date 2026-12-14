@@ -5,7 +5,7 @@
       <span v-for="tick in ticks" :key="tick" class="rank-tick"><span class="ui-mono">{{ format(tick) }}</span></span>
     </div>
     <ul class="ranks" :style="{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }">
-      <li v-for="[label, count] in items" :key="label">
+      <li v-for="([label, count], index) in items" :key="label" :style="barStyle(label, index)">
         <button type="button" class="rank-column" :disabled="!count" :aria-pressed="String(active === label)"
           :aria-label="`${label}，${format(count)} 条医案`" :title="`${label} · ${format(count)} 条医案`"
           @click="$emit('choose', { type, values: [label], label })">
@@ -29,6 +29,8 @@ export default {
     type: { type: String, required: true },
     items: { type: Array, required: true },
     active: { type: String, default: "" },
+    // 可选：按标签返回柱色（如证型固定色）；不传时按排名取主诉黛蓝阶梯，名次越靠前颜色越深。
+    colorOf: { type: Function, default: null },
   },
   computed: {
     axisStep() {
@@ -47,6 +49,11 @@ export default {
   },
   methods: {
     format: (count) => numberFormat.format(count),
+    barStyle(label, index) {
+      if (this.colorOf) return { "--bar": this.colorOf(label) };
+      const share = this.items.length > 1 ? Math.round(100 - (index * 72) / (this.items.length - 1)) : 100;
+      return { "--bar": `color-mix(in oklab, var(--sym) ${share}%, var(--sym-lo))` };
+    },
   },
 };
 </script>
@@ -77,10 +84,15 @@ export default {
 .rank-plot { position: relative; }
 .rank-bar {
   position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
-  height: var(--rank-value); width: 60%; max-width: 28px; border-radius: 3px 3px 0 0;
-  background: var(--h4);
+  height: var(--rank-value); width: 60%; max-width: 28px; box-sizing: border-box; border-radius: 6px 6px 2px 2px;
+  /* 与方剂构成一致的液态玻璃：半透明渐变 + 着色描边 + 顶部高光 */
+  background: linear-gradient(180deg, color-mix(in oklab, var(--bar, var(--sym)) 82%, transparent), color-mix(in oklab, var(--bar, var(--sym)) 42%, transparent));
+  border: 1px solid color-mix(in oklab, var(--bar, var(--sym)) 90%, transparent); border-bottom: 0;
+  box-shadow: inset 0 1px 0 var(--hi2), 0 0 calc(10px * var(--glowk)) color-mix(in oklab, var(--bar, var(--sym)) 40%, transparent);
+  transition: filter .15s;
 }
-.rank-column[aria-pressed="true"] .rank-bar { background: var(--accent); }
+.rank-column:hover:not(:disabled) .rank-bar { filter: brightness(1.08) saturate(1.1); }
+.rank-column[aria-pressed="true"] .rank-bar { --bar: var(--accent); }
 .rank-count {
   position: absolute; bottom: calc(var(--rank-value) + 2px); left: 50%; transform: translateX(-50%);
   color: var(--text); font-size: 11px; font-weight: 600; white-space: nowrap;

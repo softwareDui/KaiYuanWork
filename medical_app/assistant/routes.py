@@ -15,6 +15,7 @@ repository = ConversationRepository()
 
 @bp.before_request
 def identify():
+    # 先确认会话表已迁移，避免把数据库结构缺失误判成用户没有历史记录。
     require_schema()
     token = request.cookies.get(COOKIE)
     if not isinstance(token, str) or not 32 <= len(token) <= 100:
@@ -75,6 +76,7 @@ def remove_many():
     if not isinstance(ids, list) or not 1 <= len(ids) <= 100 or any(not isinstance(x, str) for x in ids):
         raise AnalysisError("INVALID_ARGUMENT", "请选择1—100个会话")
     results = []
+    # 同一编号只删除一次，逐项返回结果，允许页面单独重试失败项。
     for cid in dict.fromkeys(ids):
         try:
             repository.delete(g.assistant_owner, cid)
@@ -94,6 +96,7 @@ def install_chat(app):
     from .model import DeepSeekModel
     from .service import ChatService
     service = ChatService(repository, DeepSeekModel())
+    # 复用版本通知的 Socket.IO 服务，用独立命名空间区分对话事件。
     socket = app.extensions["socketio"]
     @socket.on("connect", namespace="/assistant")
     def connect(auth=None):
@@ -107,6 +110,7 @@ def install_chat(app):
         try:
             if not isinstance(data, dict):
                 raise AnalysisError("INVALID_ARGUMENT", "消息格式不正确")
+            # 响应和错误都带回原请求编号，前端据此将消息归入对应的会话轮次。
             cid, rid = data.get("conversationId"), data.get("requestId")
             result = service.answer(browser_owner(request.cookies.get(COOKIE)), cid, rid, data.get("content"), data.get("replyTo"), data.get("entryContext"), on_progress=lambda value: emit("response", value))
             emit("response", result)

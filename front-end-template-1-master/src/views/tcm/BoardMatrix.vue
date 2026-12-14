@@ -16,7 +16,7 @@
     </div>
     <div class="ui-legend heat-legend">
       <span class="ui-muted">相对最高值 {{ format(maximum) }} 次</span>
-      <span v-for="(label, i) in legend" :key="label"><i class="ui-sw" :style="{ '--c': `var(--h${i + 1})`, boxShadow: 'none' }"></i>{{ label }}</span>
+      <span v-for="(label, i) in legend" :key="label"><i class="ui-sw heat-sw" :data-lv="i + 1"></i>{{ label }}</span>
     </div>
   </div>
 </template>
@@ -74,10 +74,21 @@ export default {
   border: 1px solid var(--line); font: 500 12.5px var(--mono); font-variant-numeric: tabular-nums;
   cursor: pointer; transition: box-shadow .15s, transform .15s;
 }
-.hc[data-lv="1"] { background: var(--h1); color: var(--text2); }
-.hc[data-lv="2"] { background: var(--h2); color: var(--h-ink); }
-.hc[data-lv="3"] { background: var(--h3); color: var(--h-ink); font-weight: 600; }
-.hc[data-lv="4"] { background: var(--h4); color: var(--h4-ink); font-weight: 600; box-shadow: 0 0 calc(14px * var(--glowk)) var(--h3); }
+/* 液态玻璃：同一本草绿按档位取不同浓度，与方剂构成的瓷砖质感一致 */
+.hc[data-lv], .heat-sw[data-lv] {
+  background: linear-gradient(155deg, color-mix(in oklab, var(--h4) var(--lvp), transparent), color-mix(in oklab, var(--h4) calc(var(--lvp) * .68), transparent));
+  border-color: color-mix(in oklab, var(--h4) calc(var(--lvp) + 18%), transparent);
+  box-shadow: inset 0 1px 0 var(--hi2);
+}
+[data-lv="1"] { --lvp: 16%; }
+[data-lv="2"] { --lvp: 34%; }
+[data-lv="3"] { --lvp: 54%; }
+[data-lv="4"] { --lvp: 90%; }
+.hc[data-lv="1"] { color: var(--text2); }
+.hc[data-lv="2"], .hc[data-lv="3"] { color: var(--h-ink); }
+.hc[data-lv="3"] { font-weight: 600; }
+.hc[data-lv="4"] { color: var(--h4-ink); font-weight: 600; text-shadow: 0 1px 1px color-mix(in oklab, var(--h4) 60%, transparent); box-shadow: inset 0 1px 0 var(--hi2), 0 0 calc(14px * var(--glowk)) var(--h3); }
+.heat-sw[data-lv] { border: 1px solid; box-sizing: border-box; }
 button.hc:hover { box-shadow: 0 0 0 2px var(--accent-ring); }
 button.hc[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 .hc.zero { background: var(--inset); color: var(--muted); cursor: default; }

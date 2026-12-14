@@ -13,6 +13,7 @@ class ChatService:
         self.repository, self.model = repository, model
 
     def answer(self, owner, cid, rid, question, reply_to=None, entry_context=None, on_progress=None):
+        # 先让仓储判定是否为已处理的请求，重放路径无须再组织历史消息。
         _, cached = self.repository.begin(owner, cid, rid, question, reply_to, entry_context)
         if cached is not None:
             return cached
@@ -27,8 +28,10 @@ class ChatService:
             if entry_context is not None:
                 context = deepcopy(entry_context)
             context = normalize_context(context)
+            # 单独保存入口范围，避免后面的工具查询修改用户原先选中的图表条件。
             entry_scope = deepcopy(context) if entry_context is not None else None
             turn = AnalysisTurn(context)
+            # 先取原图统计，在线服务中断时仍可向用户展示已核对的数据。
             if entry_scope is not None and context.get("chartId"):
                 turn.collect("query_chart", {})
 
@@ -39,6 +42,7 @@ class ChatService:
 
             def progress(text):
                 nonlocal last
+                # 进度推送按单调时钟限频，避免每个文字分片都触发一次数据库写入。
                 now = time.monotonic()
                 if now - last < .25:
                     return

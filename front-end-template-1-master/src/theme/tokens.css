@@ -43,10 +43,10 @@
   --bad-soft: #BC3B271F;
   --info: #0B7C90;
   --info-soft: #0B7C901F;
-  --h1: #296D6814;
-  --h2: #296D6833;
-  --h3: #296D6866;
-  --h4: #296D68;
+  --h1: #EEF0DA;
+  --h2: #CFE0B4;
+  --h3: #8FBE93;
+  --h4: #2F7A5C;
   --h4-ink: #FFFFFF;
   --h-ink: #142F2A;
   --glowk: 0;
@@ -103,6 +103,19 @@
   --p8d: #C0444814;
   --popover: #FFFFFF;
   --overlay: #2A1F1573;
+  /* 首页配色：主诉=黛蓝阶梯，药味=本草绿阶梯，非七类证型=六种低饱和传统色（苍绿/驼褐/灰蓝/藕荷/青灰/秋香）。 */
+  --sym: #2F4F7A;
+  --sym-lo: #A3BCD3;
+  --kpi-age: #3A6595;
+  --kpi-herb: #2F7A5C;
+  /* 方剂构成按医案数排名取色：赭红→杏黄→缃色→竹青→青碧→黛蓝。 */
+  --f1: #C0532A; --f2: #D98B3A; --f3: #C4A23C; --f4: #7FA25A; --f5: #3F8C86; --f6: #4A6C9B;
+  --e1: #7E8F55; --e1a: #7E8F5559; --e1b: #7E8F552E; --e1c: #7E8F558C; --e1d: #7E8F5514;
+  --e2: #A87B57; --e2a: #A87B5759; --e2b: #A87B572E; --e2c: #A87B578C; --e2d: #A87B5714;
+  --e3: #5F7E9E; --e3a: #5F7E9E59; --e3b: #5F7E9E2E; --e3c: #5F7E9E8C; --e3d: #5F7E9E14;
+  --e4: #96708F; --e4a: #96708F59; --e4b: #96708F2E; --e4c: #96708F8C; --e4d: #96708F14;
+  --e5: #4F8A85; --e5a: #4F8A8559; --e5b: #4F8A852E; --e5c: #4F8A858C; --e5d: #4F8A8514;
+  --e6: #A88B3A; --e6a: #A88B3A59; --e6b: #A88B3A2E; --e6c: #A88B3A8C; --e6d: #A88B3A14;
 }
 
 .theme-night {
@@ -147,10 +160,10 @@
   --bad-soft: #FF7D6E2E;
   --info: #5CE1F0;
   --info-soft: #5CE1F02E;
-  --h1: #80B7A91A;
-  --h2: #80B7A936;
-  --h3: #80B7A966;
-  --h4: #80B7A9;
+  --h1: #232C24;
+  --h2: #2E4A38;
+  --h3: #4A8566;
+  --h4: #86CDA2;
   --h4-ink: #10251F;
   --h-ink: #EAF6F9;
   --glowk: 1;
@@ -207,6 +220,17 @@
   --p8d: #E3636414;
   --popover: #1B1714;
   --overlay: #00000099;
+  --sym: #8DB4E2;
+  --sym-lo: #3A5172;
+  --kpi-age: #8DB4E2;
+  --kpi-herb: #86CDA2;
+  --f1: #F08A5D; --f2: #F2B35E; --f3: #E3CB6A; --f4: #A8CC7E; --f5: #6FC2BA; --f6: #8DB0E0;
+  --e1: #A3B67A; --e1a: #A3B67A59; --e1b: #A3B67A2E; --e1c: #A3B67A8C; --e1d: #A3B67A14;
+  --e2: #D0A27E; --e2a: #D0A27E59; --e2b: #D0A27E2E; --e2c: #D0A27E8C; --e2d: #D0A27E14;
+  --e3: #8DA9C7; --e3a: #8DA9C759; --e3b: #8DA9C72E; --e3c: #8DA9C78C; --e3d: #8DA9C714;
+  --e4: #C29BBB; --e4a: #C29BBB59; --e4b: #C29BBB2E; --e4c: #C29BBB8C; --e4d: #C29BBB14;
+  --e5: #7CB5AF; --e5a: #7CB5AF59; --e5b: #7CB5AF2E; --e5c: #7CB5AF8C; --e5d: #7CB5AF14;
+  --e6: #D2B460; --e6a: #D2B46059; --e6b: #D2B4602E; --e6c: #D2B4608C; --e6d: #D2B46014;
 }
 
 /* 派生变量在各主题作用域中使用对应的基础颜色。 */

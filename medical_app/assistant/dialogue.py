@@ -49,6 +49,7 @@ class AnalysisTurn:
         if self.evidence:
             messages.append({"role": "system", "content": "后端已核对的原图统计：" +
                              json.dumps(self.evidence, ensure_ascii=False, default=str)})
+        # 历史窗口只保留最近的对话消息，本轮提问在末尾单独追加一次。
         for message in history[-16:]:
             if message["role"] in ("user", "assistant") and message.get("requestId") != rid:
                 messages.append({"role": message["role"], "content": message.get("content", "")})
@@ -66,6 +67,7 @@ class AnalysisTurn:
                 "content": json.dumps(result, ensure_ascii=False, default=str)}
 
     def run(self, model, history, rid, question, progress, active):
+        # 每轮可以请求多个工具，模型轮数和工具总次数需要分别计数。
         messages = self._messages(history, rid, question)
         remaining = self.MAX_CALLS
         try:
@@ -78,6 +80,7 @@ class AnalysisTurn:
                     break
                 if len(calls) > remaining:
                     raise RuntimeError("工具调用次数超限")
+                # 同一响应中的调用一起扣减，下一轮继续使用剩余额度。
                 remaining -= len(calls)
                 messages.append(response)
                 for call in calls:
@@ -86,6 +89,7 @@ class AnalysisTurn:
                     # 把工具结果按调用编号交还给模型，让后续回答使用系统查到的数据。
                     messages.append(self._tool_reply(call))
         except Exception:
+            # 用户主动停止时直接结束，不能把取消误报为在线服务故障。
             if not active():
                 raise AnalysisError("REQUEST_CANCELLED", "已停止生成", 409)
             logging.getLogger(__name__).warning("DeepSeek暂不可用，保留当前范围统计")

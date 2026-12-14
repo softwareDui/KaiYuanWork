@@ -16,10 +16,27 @@ export function syndromeSlot(name) {
   return SYNDROME_SLOT[name] || 0;
 }
 
-// CSS 用：var(--pN)；未知证型返回中性色。
-export function syndromeVar(name, variant = "") {
+// 七类以外的证型不再统一置灰：按名称散列到六种低饱和传统色（--e1…--e6），
+// 同名证型在全站仍是同一颜色，且饱和度低于七类，视觉上不会与七类混淆。
+const EXTRA_TONES = 6;
+function extraTone(name) {
+  let h = 0;
+  for (const ch of String(name || "")) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return (h % EXTRA_TONES) + 1;
+}
+
+// 颜色变量名（不含 --）：七类为 pN，其余为 eN；空名称为中性色 n2。
+export function syndromeToken(name) {
   const slot = syndromeSlot(name);
-  return slot ? `var(--p${slot}${variant})` : `var(--n2${variant === "a" || variant === "b" ? variant : ""})`;
+  if (slot) return "p" + slot;
+  return name ? "e" + extraTone(name) : "n2";
+}
+
+// CSS 用：var(--pN) / var(--eN)；空名称返回中性色。
+export function syndromeVar(name, variant = "") {
+  const token = syndromeToken(name);
+  if (token === "n2") return `var(--n2${variant === "a" || variant === "b" ? variant : ""})`;
+  return `var(--${token}${variant})`;
 }
 
 // 采用桑基图中关联最强的证型作为方剂颜色。

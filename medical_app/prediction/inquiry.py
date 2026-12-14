@@ -18,6 +18,7 @@ OPTIONS = {
 
 
 def facets(label):
+    # 标签来自证型名称中已有的字词，仅用于解释候选，不参与模型打分。
     return [tag for tag in "肝 心 脾 肺 肾 胃 胆 气 血 痰 湿 寒 热 瘀 风 阴 阳 虚 实".split() if tag in label]
 
 

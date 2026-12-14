@@ -19,6 +19,7 @@ def detail(uid, version_id):
         version = query.version(int(version_id))
     except ValueError:
         raise BadRequest("版本无效")
+    # 明细必须在指定版本可见，不能因当前库里已有这条记录就直接返回。
     row = repository.find(uid, version)
     if not row:
         raise NotFound("该版本中没有此医案")
